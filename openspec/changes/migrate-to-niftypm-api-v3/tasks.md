@@ -17,9 +17,9 @@
 
 ## 3. Checklists to v3
 
-- [ ] 3.1 Rewrite `test/tools/checklists.test.ts` to expect the v3 calls in the `checklist-tools` delta spec, including one `POST /checklist-items` per item and the two reads in `niftypm_get_checklist`. Verify: `bunx vitest run test/tools/checklists.test.ts` fails on the current code.
-- [ ] 3.2 Move the 8 checklist tools in `src/tools/checklists.ts` to the v3 methods. Keep the tool names and inputs. Verify: `bunx vitest run test/tools/checklists.test.ts` passes.
-- [ ] 3.3 Add a test that no checklist tool sends a request to `api.niftypm.com`. Verify: the test passes, and it fails if one tool is set back to `internalGet`.
+- [x] 3.1 Rewrite `test/tools/checklists.test.ts` to expect the v3 calls in the `checklist-tools` delta spec, including one `POST /checklist-items` per item and the two reads in `niftypm_get_checklist`. Verify: `bunx vitest run test/tools/checklists.test.ts` fails on the current code.
+- [x] 3.2 Move the 8 checklist tools in `src/tools/checklists.ts` to the v3 methods. Keep the tool names and inputs. Verify: `bunx vitest run test/tools/checklists.test.ts` passes.
+- [x] 3.3 Add a test that no checklist tool sends a request to `api.niftypm.com`. Verify: the test passes, and it fails if one tool is set back to `internalGet`.
 
 ## 4. Tasks to v3
 

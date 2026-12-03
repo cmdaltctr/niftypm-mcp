@@ -38,7 +38,14 @@ export function createMockClient() {
     put: vi.fn().mockResolvedValue({ data: "mock-put-response" }),
     delete: vi.fn().mockResolvedValue({ data: "mock-delete-response" }),
     formUpload: vi.fn().mockResolvedValue({ data: "mock-upload-response" }),
-    // Internal API methods (api.niftypm.com — used by checklist tools)
+    // Public API v3 methods (/api/v3)
+    v3Get: vi.fn().mockResolvedValue({ id: "mock-v3-get" }),
+    v3Post: vi.fn().mockResolvedValue({ id: "mock-v3-post" }),
+    v3Patch: vi.fn().mockResolvedValue({ id: "mock-v3-patch" }),
+    v3Delete: vi.fn().mockResolvedValue({}),
+    v3List: vi.fn().mockResolvedValue({ data: [], hasMore: false, nextCursor: null }),
+    v3ListAll: vi.fn().mockResolvedValue([]),
+    // Internal API methods (api.niftypm.com — legacy; removed in task 13.4)
     internalGet: vi.fn().mockResolvedValue({ data: "mock-internal-get" }),
     internalPost: vi.fn().mockResolvedValue({ data: "mock-internal-post" }),
     internalPut: vi.fn().mockResolvedValue({ data: "mock-internal-put" }),
