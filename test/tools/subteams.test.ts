@@ -1,23 +1,26 @@
 /**
- * Tool registration tests for SubTeams
- * Verifies tool names, parameter schemas, and endpoint mapping
+ * Contract tests for SubTeams (Portfolios) tools on NiftyPM API v3 (/api/v3/portfolios).
+ * Covers all 8 tools: method, path, camelCase body, cursor/offset/limit rules,
+ * expectedUpdatedAt, whole-set members rejection on PATCH, and multi-call leave_subteam.
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import { registerSubTeamsTools } from "../../src/tools/subteams.js";
+import { NiftyPMV3Error } from "../../src/client.js";
 import { createMockServer, createMockClient } from "../helpers.js";
 
-describe("registerSubTeamsTools", () => {
-  const server = createMockServer();
-  const client = createMockClient();
+describe("registerSubTeamsTools (v3 /portfolios)", () => {
+  let server: ReturnType<typeof createMockServer>;
+  let client: ReturnType<typeof createMockClient>;
 
-  registerSubTeamsTools(server as any, client as any, []);
-
-  it("should register 8 subteam tools", () => {
-    expect(server.addTool).toHaveBeenCalledTimes(8);
+  beforeEach(() => {
+    server = createMockServer();
+    client = createMockClient();
+    registerSubTeamsTools(server as any, client as any, []);
   });
 
-  it("should register tools with correct names", () => {
+  it("registers all 8 subteam tools with original names", () => {
+    expect(server.addTool).toHaveBeenCalledTimes(8);
     const names = server.getToolNames();
     expect(names).toContain("niftypm_list_subteams");
     expect(names).toContain("niftypm_get_subteam");
@@ -30,94 +33,150 @@ describe("registerSubTeamsTools", () => {
   });
 
   describe("niftypm_list_subteams", () => {
-    const tool = server.getTool("niftypm_list_subteams")!;
+    it("calls v3List /portfolios with limit and cursor", async () => {
+      const page = { data: [{ id: "pf-1", name: "Engineering" }], hasMore: true, nextCursor: "c2" };
+      client.v3List.mockResolvedValueOnce(page);
 
-    it("should call GET /api/v1.0/subteams with params", async () => {
-      await tool.execute({ limit: 10, offset: 0 });
-
-      expect(client.get).toHaveBeenCalledWith("/api/v1.0/subteams", {
-        limit: 10,
+      const raw = await server.getTool("niftypm_list_subteams")!.execute({
+        limit: 50,
+        cursor: "c1",
         offset: 0,
       });
+
+      expect(client.v3List).toHaveBeenCalledWith("/portfolios", {
+        limit: 50,
+        cursor: "c1",
+      });
+      expect(client.get).not.toHaveBeenCalled();
+      expect(JSON.parse(raw)).toEqual(page);
+    });
+
+    it("rejects non-zero offset naming cursor without calling API", async () => {
+      await expect(
+        server.getTool("niftypm_list_subteams")!.execute({ offset: 20 }),
+      ).rejects.toThrow(/cursor/i);
+      expect(client.v3List).not.toHaveBeenCalled();
+    });
+
+    it("rejects limit outside 1..200 without calling API", async () => {
+      await expect(
+        server.getTool("niftypm_list_subteams")!.execute({ limit: 250 }),
+      ).rejects.toThrow(/limit/i);
+      expect(client.v3List).not.toHaveBeenCalled();
     });
   });
 
   describe("niftypm_get_subteam", () => {
-    const tool = server.getTool("niftypm_get_subteam")!;
+    it("calls v3Get /portfolios/:id", async () => {
+      await server.getTool("niftypm_get_subteam")!.execute({ subteam_id: "st-123" });
 
-    it("should call GET /api/v1.0/subteams/:id", async () => {
-      await tool.execute({ subteam_id: "st-123" });
-
-      expect(client.get).toHaveBeenCalledWith("/api/v1.0/subteams/st-123");
+      expect(client.v3Get).toHaveBeenCalledWith("/portfolios/st-123");
+      expect(client.get).not.toHaveBeenCalled();
     });
   });
 
   describe("niftypm_create_subteam", () => {
-    const tool = server.getTool("niftypm_create_subteam")!;
-
-    it("should call POST /api/v1.0/subteams with body", async () => {
+    it("calls v3Post /portfolios with body", async () => {
       const params = { name: "Engineering", description: "Eng team" };
-      await tool.execute(params);
+      await server.getTool("niftypm_create_subteam")!.execute(params);
 
-      expect(client.post).toHaveBeenCalledWith("/api/v1.0/subteams", params);
+      expect(client.v3Post).toHaveBeenCalledWith("/portfolios", params);
+      expect(client.post).not.toHaveBeenCalled();
     });
   });
 
   describe("niftypm_update_subteam", () => {
-    const tool = server.getTool("niftypm_update_subteam")!;
-
-    it("should call PUT /api/v1.0/subteams/:id with remaining params", async () => {
-      await tool.execute({ subteam_id: "st-1", name: "Updated Team" });
-
-      expect(client.put).toHaveBeenCalledWith("/api/v1.0/subteams/st-1", {
+    it("calls v3Patch /portfolios/:id with only supplied fields and expectedUpdatedAt", async () => {
+      await server.getTool("niftypm_update_subteam")!.execute({
+        subteam_id: "st-1",
         name: "Updated Team",
+        expected_updated_at: "2026-05-01T12:00:00.000Z",
       });
+
+      expect(client.v3Patch).toHaveBeenCalledWith("/portfolios/st-1", {
+        name: "Updated Team",
+        expectedUpdatedAt: "2026-05-01T12:00:00.000Z",
+      });
+      expect(client.put).not.toHaveBeenCalled();
+    });
+
+    it("rejects whole-set members on PATCH without calling API", async () => {
+      await expect(
+        server.getTool("niftypm_update_subteam")!.execute({
+          subteam_id: "st-1",
+          members: ["m-1"],
+        }),
+      ).rejects.toThrow(/members/i);
+      expect(client.v3Patch).not.toHaveBeenCalled();
+    });
+
+    it("surfaces stale_write error with re-read guidance", async () => {
+      client.v3Patch.mockRejectedValueOnce(
+        new NiftyPMV3Error(
+          "NiftyPM API error (409) [stale_write]: Stale write. Read the record again and repeat the change.",
+          409,
+          "stale_write",
+        ),
+      );
+
+      await expect(
+        server.getTool("niftypm_update_subteam")!.execute({
+          subteam_id: "st-1",
+          name: "Race",
+          expected_updated_at: "2026-01-01T00:00:00.000Z",
+        }),
+      ).rejects.toThrow(/stale_write.*read the record again/i);
     });
   });
 
   describe("niftypm_delete_subteam", () => {
-    const tool = server.getTool("niftypm_delete_subteam")!;
+    it("calls v3Delete /portfolios/:id", async () => {
+      await server.getTool("niftypm_delete_subteam")!.execute({ subteam_id: "st-1" });
 
-    it("should call DELETE /api/v1.0/subteams/:id", async () => {
-      await tool.execute({ subteam_id: "st-1" });
-
-      expect(client.delete).toHaveBeenCalledWith("/api/v1.0/subteams/st-1");
+      expect(client.v3Delete).toHaveBeenCalledWith("/portfolios/st-1");
+      expect(client.delete).not.toHaveBeenCalled();
     });
   });
 
   describe("niftypm_add_subteam_members", () => {
-    const tool = server.getTool("niftypm_add_subteam_members")!;
+    it("calls v3Post /portfolios/:id/members with { ids }", async () => {
+      await server.getTool("niftypm_add_subteam_members")!.execute({
+        subteam_id: "st-1",
+        members_ids: ["member-1", "member-2"],
+      });
 
-    it("should call PUT /api/v1.0/subteams/:id/members", async () => {
-      await tool.execute({ subteam_id: "st-1", members_ids: ["member-1"] });
-
-      expect(client.put).toHaveBeenCalledWith(
-        "/api/v1.0/subteams/st-1/members",
-        { members_ids: ["member-1"] }
-      );
+      expect(client.v3Post).toHaveBeenCalledWith("/portfolios/st-1/members", {
+        ids: ["member-1", "member-2"],
+      });
+      expect(client.put).not.toHaveBeenCalled();
     });
   });
 
   describe("niftypm_remove_subteam_members", () => {
-    const tool = server.getTool("niftypm_remove_subteam_members")!;
+    it("calls v3Post /portfolios/:id/members/remove with { ids }", async () => {
+      await server.getTool("niftypm_remove_subteam_members")!.execute({
+        subteam_id: "st-1",
+        members_ids: ["member-1", "member-2"],
+      });
 
-    it("should call DELETE /api/v1.0/subteams/:id/members with body", async () => {
-      await tool.execute({ subteam_id: "st-1", members_ids: ["member-1"] });
-
-      expect(client.delete).toHaveBeenCalledWith(
-        "/api/v1.0/subteams/st-1/members",
-        { body: { members_ids: ["member-1"] } }
-      );
+      expect(client.v3Post).toHaveBeenCalledWith("/portfolios/st-1/members/remove", {
+        ids: ["member-1", "member-2"],
+      });
+      expect(client.delete).not.toHaveBeenCalled();
     });
   });
 
   describe("niftypm_leave_subteam", () => {
-    const tool = server.getTool("niftypm_leave_subteam")!;
+    it("reads /members/me then calls v3Post /portfolios/:id/members/remove with { ids: [me.id] }", async () => {
+      client.v3Get.mockResolvedValueOnce({ id: "me-77", name: "Current User" });
 
-    it("should call POST /api/v1.0/subteams/:id/leave", async () => {
-      await tool.execute({ subteam_id: "st-1" });
+      await server.getTool("niftypm_leave_subteam")!.execute({ subteam_id: "st-1" });
 
-      expect(client.post).toHaveBeenCalledWith("/api/v1.0/subteams/st-1/leave");
+      expect(client.v3Get).toHaveBeenCalledWith("/members/me");
+      expect(client.v3Post).toHaveBeenCalledWith("/portfolios/st-1/members/remove", {
+        ids: ["me-77"],
+      });
+      expect(client.post).not.toHaveBeenCalled();
     });
   });
 });
