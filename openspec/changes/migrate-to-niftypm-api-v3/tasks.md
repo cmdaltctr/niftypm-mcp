@@ -1,19 +1,19 @@
 ## 1. Prerequisites
 
-- [ ] 1.1 Get the operator's answers to the four open questions in `design.md`. Record them in `design.md`. Verify: `design.md` "Open Questions" shows a decision for each item.
-- [ ] 1.2 Confirm that `fix/rate-limit-retry-after` is merged into the integration branch. Verify: `git merge-base --is-ancestor <fix commit> HEAD` exits 0.
-- [ ] 1.3 Create the feature worktree from the integration branch and install with the frozen lockfile. Verify: `git branch --show-current` shows the feature branch, and `bun install --frozen-lockfile` exits 0.
-- [ ] 1.4 Download the current v3 OpenAPI description to `docs/api/v3-openapi-source.json` and record its version and SHA-256 in `docs/api/README` or the ADR. Verify: the file parses as JSON, and the version is 0.154.0 or later.
+- [x] 1.1 Get the operator's answers to the four open questions in `design.md`. Record them in `design.md`. Verify: `design.md` "Open Questions" shows a decision for each item.
+- [x] 1.2 Confirm that `fix/rate-limit-retry-after` is merged into the integration branch. Verify: `git merge-base --is-ancestor <fix commit> HEAD` exits 0.
+- [x] 1.3 Create the feature worktree from the integration branch and install with the frozen lockfile. Verify: `git branch --show-current` shows the feature branch, and `bun install --frozen-lockfile` exits 0.
+- [x] 1.4 Download the current v3 OpenAPI description to `docs/api/v3-openapi-source.json` and record its version and SHA-256 in `docs/api/README` or the ADR. Verify: the file parses as JSON, and the version is 0.154.0 or later.
 
 ## 2. Client v3 request layer (tests first)
 
-- [ ] 2.1 Write failing tests in `test/client-v3.test.ts` for: `/api/v3` path building, `PATCH` support, envelope read (`data`, `hasMore`, `nextCursor`), `v3ListAll` cursor loop, refusal of empty pages that claim more rows, and refusal of repeated IDs. Verify: `bunx vitest run test/client-v3.test.ts` fails, and each failure names a missing behaviour.
-- [ ] 2.2 Write failing tests for problem-details errors: message has status, `code` and `title`; `detail` cut to 300 characters; no headers or token in the message; non-JSON body falls back to status text. Verify: the new tests fail on the current code.
-- [ ] 2.3 Write failing tests for idempotency: each v3 `POST` has a UUID `Idempotency-Key`; a network failure or `502` retries once with the same key; two tool calls use different keys. Verify: the new tests fail on the current code.
-- [ ] 2.4 Write failing tests for `429` on v3: the error names the wait from `Retry-After` or body `retryAfter`, and the client sends no second request. Verify: the new tests fail on the current code.
-- [ ] 2.5 Write a failing test that a successful v3 `PATCH` calls the mutation callback. Verify: the test fails on the current code.
-- [ ] 2.6 Implement the v3 methods in `src/client.ts` (Decisions 1, 6 and 7). Verify: `bunx vitest run test/client-v3.test.ts test/client.test.ts` passes, and `bun run build` exits 0.
-- [ ] 2.7 Confirm that the tests catch real faults: remove the `Idempotency-Key` line, then the `retryAfter` read, and run the tests after each removal. Verify: each removal makes at least one test fail; restore the code after.
+- [x] 2.1 Write failing tests in `test/client-v3.test.ts` for: `/api/v3` path building, `PATCH` support, envelope read (`data`, `hasMore`, `nextCursor`), `v3ListAll` cursor loop, refusal of empty pages that claim more rows, and refusal of repeated IDs. Verify: `bunx vitest run test/client-v3.test.ts` fails, and each failure names a missing behaviour.
+- [x] 2.2 Write failing tests for problem-details errors: message has status, `code` and `title`; `detail` cut to 300 characters; no headers or token in the message; non-JSON body falls back to status text. Verify: the new tests fail on the current code.
+- [x] 2.3 Write failing tests for idempotency: each v3 `POST` has a UUID `Idempotency-Key`; a network failure or `502` retries once with the same key; two tool calls use different keys. Verify: the new tests fail on the current code.
+- [x] 2.4 Write failing tests for `429` on v3: the error names the wait from `Retry-After` or body `retryAfter`, and the client sends no second request. Verify: the new tests fail on the current code.
+- [x] 2.5 Write a failing test that a successful v3 `PATCH` calls the mutation callback. Verify: the test fails on the current code.
+- [x] 2.6 Implement the v3 methods in `src/client.ts` (Decisions 1, 6 and 7). Verify: `bunx vitest run test/client-v3.test.ts test/client.test.ts` passes, and `bun run build` exits 0.
+- [x] 2.7 Confirm that the tests catch real faults: remove the `Idempotency-Key` line, then the `retryAfter` read, and run the tests after each removal. Verify: each removal makes at least one test fail; restore the code after.
 
 ## 3. Checklists to v3
 
