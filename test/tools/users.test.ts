@@ -35,7 +35,7 @@ describe("registerUsersTools", () => {
         id: "mem-1",
         userId: "usr-1",
         name: "Aizat",
-        email: "aizat@example.com",
+        email: "member@example.com",
       };
       client.v3Get.mockResolvedValueOnce(member);
       const tool = server.getTool("niftypm_get_current_user")!;
