@@ -32,35 +32,35 @@
 
 ## 5. Task groups to statuses
 
-- [ ] 5.1 Write failing tests in `test/tools/taskgroups.test.ts` for the 8 tools in the design table, including the multi-call `move_taskgroup_tasks`. Verify: the tests fail on the current code.
-- [ ] 5.2 Move the 8 tools to `/api/v3/statuses` and `/api/v3/tasks`. Verify: `bunx vitest run test/tools/taskgroups.test.ts` passes.
+- [x] 5.1 Write failing tests in `test/tools/taskgroups.test.ts` for the 8 tools in the design table, including the multi-call `move_taskgroup_tasks`. Verify: the tests fail on the current code.
+- [x] 5.2 Move the 8 tools to `/api/v3/statuses` and `/api/v3/tasks`. Verify: `bunx vitest run test/tools/taskgroups.test.ts` passes.
 
 ## 6. Milestones to lists
 
-- [ ] 6.1 Write failing tests in `test/tools/milestones.test.ts` for the 8 tools with a v3 counterpart, including the `isMilestone` mapping and the multi-call tie and untie tools. Verify: the tests fail on the current code.
-- [ ] 6.2 Move the 8 tools to `/api/v3/lists` and `/api/v3/tasks`. Leave `move_milestone` on v1.0. Verify: `bunx vitest run test/tools/milestones.test.ts` passes.
+- [x] 6.1 Write failing tests in `test/tools/milestones.test.ts` for the 8 tools with a v3 counterpart, including the `isMilestone` mapping and the multi-call tie and untie tools. Verify: the tests fail on the current code.
+- [x] 6.2 Move the 8 tools to `/api/v3/lists` and `/api/v3/tasks`. Leave `move_milestone` on v1.0. Verify: `bunx vitest run test/tools/milestones.test.ts` passes.
 
 ## 7. Labels, members, chats and custom fields
 
-- [ ] 7.1 Write failing tests in `labels.test.ts`, `members.test.ts`, `chat.test.ts` and `fields.test.ts` under `test/tools/` for the 11 tools in the design table. Verify: the tests fail on the current code.
-- [ ] 7.2 Move the 11 tools to v3. Verify: `bunx vitest run test/tools/labels.test.ts test/tools/members.test.ts test/tools/chat.test.ts test/tools/fields.test.ts` passes.
+- [x] 7.1 Write failing tests in `labels.test.ts`, `members.test.ts`, `chat.test.ts` and `fields.test.ts` under `test/tools/` for the 11 tools in the design table. Verify: the tests fail on the current code.
+- [x] 7.2 Move the 11 tools to v3. Verify: `bunx vitest run test/tools/labels.test.ts test/tools/members.test.ts test/tools/chat.test.ts test/tools/fields.test.ts` passes.
 
 ## 8. Projects and portfolios
 
-- [ ] 8.1 Write failing tests in `test/tools/projects.test.ts` for the 9 project tools with a v3 counterpart, including the JSON body for `create_project` and the multi-call `invite_to_project` and `leave_project`. Verify: the tests fail on the current code.
-- [ ] 8.2 Write failing tests in `test/tools/subteams.test.ts` for the 8 tools on `/api/v3/portfolios`. Verify: the tests fail on the current code.
-- [ ] 8.3 Move the 17 tools to v3. Leave `start_project` and `add_project_field` on v1.0. Verify: `bunx vitest run test/tools/projects.test.ts test/tools/subteams.test.ts` passes.
+- [x] 8.1 Write failing tests in `test/tools/projects.test.ts` for the 9 project tools with a v3 counterpart, including the JSON body for `create_project` and the multi-call `invite_to_project` and `leave_project`. Verify: the tests fail on the current code.
+- [x] 8.2 Write failing tests in `test/tools/subteams.test.ts` for the 8 tools on `/api/v3/portfolios`. Verify: the tests fail on the current code.
+- [x] 8.3 Move the 17 tools to v3. Leave `start_project` and `add_project_field` on v1.0. Verify: `bunx vitest run test/tools/projects.test.ts test/tools/subteams.test.ts` passes.
 
 ## 9. Documents and files
 
-- [ ] 9.1 Write failing tests in `test/tools/documents.test.ts` and `test/document-content-contract.test.ts` for the 6 document tools that move: Markdown `content` on create, `PATCH` plus `edit-text` or `append` on update, and the label endpoints. Verify: the tests fail on the current code.
-- [ ] 9.2 Write failing tests in `test/tools/files.test.ts` for the 7 file tools that move, including base64 upload with one request per file. Verify: the tests fail on the current code.
-- [ ] 9.3 Move the 13 tools to v3. Leave the 6 document tools and `copy_file` that have no counterpart on v1.0. Verify: `bunx vitest run test/tools/documents.test.ts test/tools/files.test.ts test/document-content-contract.test.ts` passes.
+- [x] 9.1 Write failing tests in `test/tools/documents.test.ts` and `test/document-content-contract.test.ts` for the 6 document tools that move: Markdown `content` on create, `PATCH` plus `edit-text` or `append` on update, and the label endpoints. Verify: the tests fail on the current code.
+- [x] 9.2 Write failing tests in `test/tools/files.test.ts` for the 7 file tools that move, including base64 upload with one request per file. Verify: the tests fail on the current code.
+- [x] 9.3 Move the 13 tools to v3. Leave the 6 document tools and `copy_file` that have no counterpart on v1.0. Verify: `bunx vitest run test/tools/documents.test.ts test/tools/files.test.ts test/document-content-contract.test.ts` passes.
 
 ## 10. Messages, webhooks, time and current user
 
-- [ ] 10.1 Write failing tests for the 5 message tools, 4 webhook tools, 2 time tools and `get_current_user` that move. Include the summed duration in `get_time_duration`. Verify: the tests fail on the current code.
-- [ ] 10.2 Move the 12 tools to v3. Leave `mark_message_seen` and `mark_message_heard` on v1.0. Verify: `bunx vitest run test/tools/messages.test.ts test/tools/webhooks.test.ts test/tools/time.test.ts test/tools/users.test.ts` passes.
+- [x] 10.1 Write failing tests for the 5 message tools, 4 webhook tools, 2 time tools and `get_current_user` that move. Include the summed duration in `get_time_duration`. Verify: the tests fail on the current code.
+- [x] 10.2 Move the 12 tools to v3. Leave `mark_message_seen` and `mark_message_heard` on v1.0. Verify: `bunx vitest run test/tools/messages.test.ts test/tools/webhooks.test.ts test/tools/time.test.ts test/tools/users.test.ts` passes.
 
 ## 11. Local mirror and mutation interception
 
