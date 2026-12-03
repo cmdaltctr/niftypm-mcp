@@ -11,6 +11,7 @@ import {
   assertNoOffset,
   assertSupportedInputs,
   assertValidV3Limit,
+  LEGACY_V1_NOTICE,
   runMultiCall,
 } from "../v3-helpers.js";
 
@@ -658,7 +659,7 @@ export function registerTasksTools(server: FastMCP, client: NiftyPMClient, disab
   if (!disabledTools.includes("niftypm_clone_task")) {
     server.addTool({
       name: "niftypm_clone_task",
-      description: "Clone/Copy a task",
+      description: `Clone/Copy a task. ${LEGACY_V1_NOTICE}`,
       parameters: CloneTaskSchema,
       execute: async ({ task_id, ...params }: z.infer<typeof CloneTaskSchema>) => {
         const result = await client.post(`/api/v1.0/tasks/${task_id}/clone`, params);

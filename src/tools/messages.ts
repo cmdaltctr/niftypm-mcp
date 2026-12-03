@@ -8,7 +8,7 @@
 import { z } from "zod";
 import type { FastMCP } from "fastmcp";
 import type { NiftyPMClient } from "../client.js";
-import { assertNoOffset, assertValidV3Limit } from "../v3-helpers.js";
+import { assertNoOffset, assertValidV3Limit, LEGACY_V1_NOTICE } from "../v3-helpers.js";
 
 const idSchema = z.string().regex(/^[a-zA-Z0-9_!-]+$/);
 
@@ -161,7 +161,7 @@ export function registerMessagesTools(server: FastMCP, client: NiftyPMClient, di
   if (!disabledTools.includes("niftypm_mark_message_seen")) {
     server.addTool({
       name: "niftypm_mark_message_seen",
-      description: "Mark a message as seen",
+      description: `Mark a message as seen. ${LEGACY_V1_NOTICE}`,
       parameters: MarkMessageSeenSchema,
       execute: async ({ message_id }: z.infer<typeof MarkMessageSeenSchema>) => {
         const result = await client.post(`/api/v1.0/messages/${message_id}/see`);
@@ -178,7 +178,7 @@ export function registerMessagesTools(server: FastMCP, client: NiftyPMClient, di
   if (!disabledTools.includes("niftypm_mark_message_heard")) {
     server.addTool({
       name: "niftypm_mark_message_heard",
-      description: "Mark a message as heard",
+      description: `Mark a message as heard. ${LEGACY_V1_NOTICE}`,
       parameters: MarkMessageHeardSchema,
       execute: async ({ message_id }: z.infer<typeof MarkMessageHeardSchema>) => {
         const result = await client.post(`/api/v1.0/messages/${message_id}/hear`);

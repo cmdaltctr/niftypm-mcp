@@ -5,13 +5,14 @@
 
 import { z } from "zod";
 import type { NiftyPMClient } from "../client.js";
+import { LEGACY_V1_NOTICE } from "../v3-helpers.js";
 
 export function registerAppsTools(server: any, client: NiftyPMClient, disabledTools: string[] = []) {
   // List apps
   if (!disabledTools.includes("niftypm_list_apps")) {
   server.addTool({
     name: "niftypm_list_apps",
-    description: "List all installed applications",
+    description: `List all installed applications. ${LEGACY_V1_NOTICE}`,
     parameters: z.object({
       limit: z.number().min(1).max(100).optional().default(25).describe("Number of results to return (default 25)"),
       offset: z.number().min(0).optional().default(0).describe("Pagination offset (default 0)"),
@@ -28,7 +29,7 @@ export function registerAppsTools(server: any, client: NiftyPMClient, disabledTo
   if (!disabledTools.includes("niftypm_get_app")) {
   server.addTool({
     name: "niftypm_get_app",
-    description: "Get a specific app by ID",
+    description: `Get a specific app by ID. ${LEGACY_V1_NOTICE}`,
     parameters: z.object({
       app_id: z.string().regex(/^[a-zA-Z0-9_!-]+$/).describe("App ID"),
     }),

@@ -6,7 +6,7 @@
 
 import { z } from "zod";
 import type { NiftyPMClient } from "../client.js";
-import { assertNoOffset, assertValidV3Limit, runMultiCall } from "../v3-helpers.js";
+import { assertNoOffset, assertValidV3Limit, LEGACY_V1_NOTICE, runMultiCall } from "../v3-helpers.js";
 
 const idSchema = z.string().regex(/^[a-zA-Z0-9_!-]+$/);
 const v3DocIdSchema = z.string().regex(/^[0-9A-Za-z_!]+$/);
@@ -253,7 +253,7 @@ export function registerDocumentsTools(server: any, client: NiftyPMClient, disab
   if (!disabledTools.includes("niftypm_move_document")) {
   server.addTool({
     name: "niftypm_move_document",
-    description: "Move a document to another project",
+    description: `Move a document to another project. ${LEGACY_V1_NOTICE}`,
     parameters: z.object({
       document_id: z.string().regex(/^[a-zA-Z0-9_!-]+$/).describe("Document ID"),
       destination_project_id: z.string().regex(/^[a-zA-Z0-9_!-]+$/).describe("Destination project ID"),
@@ -271,7 +271,7 @@ export function registerDocumentsTools(server: any, client: NiftyPMClient, disab
   if (!disabledTools.includes("niftypm_create_personal_document")) {
   server.addTool({
     name: "niftypm_create_personal_document",
-    description: "Create a new personal document (not tied to a project)",
+    description: `Create a new personal document (not tied to a project). ${LEGACY_V1_NOTICE}`,
     parameters: z.object({
       title: z.string().describe("Document title"),
       content: z.record(z.string(), z.unknown()).optional().describe("Document content as a JSON object"),
@@ -287,7 +287,7 @@ export function registerDocumentsTools(server: any, client: NiftyPMClient, disab
   if (!disabledTools.includes("niftypm_get_personal_documents")) {
   server.addTool({
     name: "niftypm_get_personal_documents",
-    description: "List personal documents for the current user",
+    description: `List personal documents for the current user. ${LEGACY_V1_NOTICE}`,
     parameters: z.object({
       page: z.number().optional().describe("Page number"),
       per_page: z.number().optional().describe("Items per page"),
@@ -305,7 +305,7 @@ export function registerDocumentsTools(server: any, client: NiftyPMClient, disab
   if (!disabledTools.includes("niftypm_add_document_members")) {
   server.addTool({
     name: "niftypm_add_document_members",
-    description: "Add members to a document",
+    description: `Add members to a document. ${LEGACY_V1_NOTICE}`,
     parameters: z.object({
       document_id: z.string().regex(/^[a-zA-Z0-9_!-]+$/).describe("Document ID"),
       member_ids: z.array(z.string().regex(/^[a-zA-Z0-9_!-]+$/)).describe("Array of Member IDs to add"),
@@ -321,7 +321,7 @@ export function registerDocumentsTools(server: any, client: NiftyPMClient, disab
   if (!disabledTools.includes("niftypm_remove_document_members")) {
   server.addTool({
     name: "niftypm_remove_document_members",
-    description: "Remove members from a document",
+    description: `Remove members from a document. ${LEGACY_V1_NOTICE}`,
     parameters: z.object({
       document_id: z.string().regex(/^[a-zA-Z0-9_!-]+$/).describe("Document ID"),
       member_ids: z.array(z.string().regex(/^[a-zA-Z0-9_!-]+$/)).describe("Array of Member IDs to remove"),
@@ -339,7 +339,7 @@ export function registerDocumentsTools(server: any, client: NiftyPMClient, disab
   if (!disabledTools.includes("niftypm_change_document")) {
   server.addTool({
     name: "niftypm_change_document",
-    description: "Create a new version of a document",
+    description: `Create a new version of a document. ${LEGACY_V1_NOTICE}`,
     parameters: z.object({
       document_id: z.string().regex(/^[a-zA-Z0-9_!-]+$/).describe("Document ID"),
       content: z.string().describe("New document content"),

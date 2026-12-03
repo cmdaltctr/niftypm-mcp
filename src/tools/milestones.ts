@@ -11,6 +11,7 @@ import type { NiftyPMClient } from "../client.js";
 import {
   assertNoOffset,
   assertValidV3Limit,
+  LEGACY_V1_NOTICE,
   runMultiCall,
 } from "../v3-helpers.js";
 
@@ -259,7 +260,7 @@ export function registerMilestonesTools(server: FastMCP, client: NiftyPMClient, 
   if (!disabledTools.includes("niftypm_move_milestone")) {
     server.addTool({
       name: "niftypm_move_milestone",
-      description: "Move a milestone to another project",
+      description: `Move a milestone to another project. ${LEGACY_V1_NOTICE}`,
       parameters: MoveMilestoneSchema,
       execute: async ({ milestone_id, project_id }: z.infer<typeof MoveMilestoneSchema>) => {
         const result = await client.put(`/api/v1.0/milestones/${milestone_id}/move_to_project`, { project_id });

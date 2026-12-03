@@ -10,6 +10,7 @@ import {
   assertNoOffset,
   assertSupportedInputs,
   assertValidV3Limit,
+  LEGACY_V1_NOTICE,
   runMultiCall,
 } from "../v3-helpers.js";
 
@@ -186,7 +187,7 @@ export function registerFilesTools(server: any, client: NiftyPMClient, disabledT
   if (!disabledTools.includes("niftypm_copy_file")) {
   server.addTool({
     name: "niftypm_copy_file",
-    description: "Copy a file to another location",
+    description: `Copy a file to another location. ${LEGACY_V1_NOTICE}`,
     parameters: z.object({
       file_id: idSchema.describe("File ID"),
       destination_project_id: idSchema.describe("Destination project ID"),

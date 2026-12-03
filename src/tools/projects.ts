@@ -11,6 +11,7 @@ import {
   assertNoOffset,
   assertSupportedInputs,
   assertValidV3Limit,
+  LEGACY_V1_NOTICE,
   runMultiCall,
 } from "../v3-helpers.js";
 
@@ -363,7 +364,7 @@ export function registerProjectsTools(server: any, client: NiftyPMClient, disabl
   if (!disabledTools.includes("niftypm_start_project")) {
     server.addTool({
       name: "niftypm_start_project",
-      description: "Start a project (change status to active)",
+      description: `Start a project (change status to active). ${LEGACY_V1_NOTICE}`,
       parameters: z.object({
         project_id: idSchema.describe("Project ID"),
       }),
@@ -378,7 +379,7 @@ export function registerProjectsTools(server: any, client: NiftyPMClient, disabl
   if (!disabledTools.includes("niftypm_add_project_field")) {
     server.addTool({
       name: "niftypm_add_project_field",
-      description: "Add a custom field to a project",
+      description: `Add a custom field to a project. ${LEGACY_V1_NOTICE}`,
       parameters: z.object({
         project_id: idSchema.describe("Project ID"),
         field_id: idSchema.describe("Field ID to add"),

@@ -12,6 +12,7 @@
 
 import { z } from "zod";
 import type { NiftyPMClient } from "../client.js";
+import { LEGACY_V1_NOTICE } from "../v3-helpers.js";
 
 const idSchema = z.string().regex(/^[a-zA-Z0-9_!-]+$/);
 
@@ -21,7 +22,7 @@ export function registerFoldersTools(server: any, client: NiftyPMClient, disable
   if (!disabledTools.includes("niftypm_get_folder")) {
   server.addTool({
     name: "niftypm_get_folder",
-    description: "List folders within a project. Defaults to the project root.",
+    description: `List folders within a project. Defaults to the project root. ${LEGACY_V1_NOTICE}`,
     parameters: z.object({
       project_id: idSchema.describe("Project ID"),
       folder_id: idSchema.optional().describe("Parent folder ID to list children of (omit for project root)"),
@@ -45,7 +46,7 @@ export function registerFoldersTools(server: any, client: NiftyPMClient, disable
   if (!disabledTools.includes("niftypm_create_folder")) {
   server.addTool({
     name: "niftypm_create_folder",
-    description: "Create a new folder",
+    description: `Create a new folder. ${LEGACY_V1_NOTICE}`,
     parameters: z.object({
       name: z.string().describe("Folder name"),
       project_id: idSchema.describe("Project ID"),
@@ -70,7 +71,7 @@ export function registerFoldersTools(server: any, client: NiftyPMClient, disable
   if (!disabledTools.includes("niftypm_get_folder_by_id")) {
   server.addTool({
     name: "niftypm_get_folder_by_id",
-    description: "Get a specific folder by ID",
+    description: `Get a specific folder by ID. ${LEGACY_V1_NOTICE}`,
     parameters: z.object({
       folder_id: idSchema.describe("Folder ID"),
     }),
@@ -85,7 +86,7 @@ export function registerFoldersTools(server: any, client: NiftyPMClient, disable
   if (!disabledTools.includes("niftypm_get_folder_children")) {
   server.addTool({
     name: "niftypm_get_folder_children",
-    description: "List all children (files and subfolders) of a specific folder",
+    description: `List all children (files and subfolders) of a specific folder. ${LEGACY_V1_NOTICE}`,
     parameters: z.object({
       project_id: idSchema.describe("Project ID"),
       folder_id: idSchema.describe("Folder ID to list children of"),
@@ -109,7 +110,7 @@ export function registerFoldersTools(server: any, client: NiftyPMClient, disable
   if (!disabledTools.includes("niftypm_update_folder")) {
   server.addTool({
     name: "niftypm_update_folder",
-    description: "Update a folder",
+    description: `Update a folder. ${LEGACY_V1_NOTICE}`,
     parameters: z.object({
       folder_id: idSchema.describe("Folder ID"),
       name: z.string().optional().describe("New folder name"),
@@ -130,7 +131,7 @@ export function registerFoldersTools(server: any, client: NiftyPMClient, disable
   if (!disabledTools.includes("niftypm_delete_folder")) {
   server.addTool({
     name: "niftypm_delete_folder",
-    description: "Delete a folder",
+    description: `Delete a folder. ${LEGACY_V1_NOTICE}`,
     parameters: z.object({
       folder_id: idSchema.describe("Folder ID"),
     }),
