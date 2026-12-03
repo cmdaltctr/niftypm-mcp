@@ -89,9 +89,10 @@ describe("registerTasksTools (v3)", () => {
     expect(client.v3Get).toHaveBeenCalledWith("/tasks/task-123");
   });
 
-  it("niftypm_create_task maps snake_case inputs to camelCase v3 body", async () => {
+  it("niftypm_create_task maps snake_case inputs and explicit project_id to camelCase v3 body", async () => {
     await server.getTool("niftypm_create_task")!.execute({
       name: "Subtask",
+      project_id: "proj-1",
       task_group_id: "s1",
       milestone_id: "l1",
       task_id: "p1",
@@ -103,8 +104,10 @@ describe("registerTasksTools (v3)", () => {
       description: "Details",
     });
 
+    expect(client.v3Get).not.toHaveBeenCalled();
     expect(client.v3Post).toHaveBeenCalledWith("/tasks", {
       name: "Subtask",
+      projectId: "proj-1",
       statusId: "s1",
       listId: "l1",
       parentTaskId: "p1",
@@ -114,6 +117,22 @@ describe("registerTasksTools (v3)", () => {
       assignees: ["m1"],
       labels: ["lb1"],
       description: "Details",
+    });
+  });
+
+  it("niftypm_create_task resolves projectId from GET /statuses/:id when project_id is omitted", async () => {
+    client.v3Get.mockResolvedValueOnce({ id: "s1", projectId: "proj-resolved" });
+
+    await server.getTool("niftypm_create_task")!.execute({
+      name: "Legacy-call task",
+      task_group_id: "s1",
+    });
+
+    expect(client.v3Get).toHaveBeenCalledWith("/statuses/s1");
+    expect(client.v3Post).toHaveBeenCalledWith("/tasks", {
+      name: "Legacy-call task",
+      projectId: "proj-resolved",
+      statusId: "s1",
     });
   });
 

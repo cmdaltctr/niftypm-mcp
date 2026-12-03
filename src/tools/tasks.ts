@@ -65,11 +65,13 @@ function mapListTasksQuery(params: Record<string, any>): Record<string, any> {
   return query;
 }
 
-function mapCreateTaskBody(params: Record<string, any>): Record<string, any> {
+function mapCreateTaskBody(params: Record<string, any>, projectId?: string): Record<string, any> {
   const body: Record<string, any> = {
     name: params.name,
     statusId: params.task_group_id,
   };
+  const resolvedProjectId = params.project_id ?? projectId;
+  if (resolvedProjectId !== undefined) body.projectId = resolvedProjectId;
   if (params.description !== undefined) body.description = params.description;
   if (params.assignees !== undefined) body.assignees = params.assignees;
   if (params.due_date !== undefined) body.dueAt = params.due_date;
@@ -220,6 +222,7 @@ export function registerTasksTools(server: FastMCP, client: NiftyPMClient, disab
   const CreateTaskSchema = z.object({
     name: z.string().describe("Task name"),
     task_group_id: idSchema.describe("Task group/status ID (required)"),
+    project_id: idSchema.optional().describe("Project ID (optional; resolved automatically from task_group_id if omitted)"),
     description: z.string().optional().describe("Task description"),
     assignees: z.array(idSchema).optional().describe("Array of member IDs to assign"),
     due_date: z.string().optional().describe("Due date (ISO 8601 format)"),
@@ -236,7 +239,14 @@ export function registerTasksTools(server: FastMCP, client: NiftyPMClient, disab
       description: "Create a new task or subtask",
       parameters: CreateTaskSchema,
       execute: async (params: z.infer<typeof CreateTaskSchema>) => {
-        const task = await client.v3Post("/tasks", mapCreateTaskBody(params));
+        let projectId = params.project_id;
+        if (!projectId) {
+          const status = await client.v3Get<{ projectId?: string }>(
+            `/statuses/${params.task_group_id}`,
+          );
+          projectId = status?.projectId;
+        }
+        const task = await client.v3Post("/tasks", mapCreateTaskBody(params, projectId));
         return JSON.stringify(task, null, 2);
       },
     });
