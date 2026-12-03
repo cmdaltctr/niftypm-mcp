@@ -1,3 +1,38 @@
+## [2.1.1](https://github.com/cmdaltctr/niftypm-mcp/compare/v2.1.0...v2.1.1) (2026-11-23)
+
+
+### Bug Fixes
+
+* **milestones:** send start and end dates so milestones show on the roadmap ([3da7c5d](https://github.com/cmdaltctr/niftypm-mcp/commit/3da7c5da8ebf7aecb9ffa683fdd5aab2481e434e))
+
+# [2.1.0](https://github.com/cmdaltctr/niftypm-mcp/compare/v2.0.2...v2.1.0) (2026-11-23)
+
+
+### Bug Fixes
+
+* **local-sync:** keep a project disabled by a rescan from regaining ownership ([fd116e8](https://github.com/cmdaltctr/niftypm-mcp/commit/fd116e828c20fa073ad457bc51a5ffdf5a5dd7d0))
+
+
+### Features
+
+* **ui:** add API token, team token and checklists toggle to the configurator ([8f223ee](https://github.com/cmdaltctr/niftypm-mcp/commit/8f223ee763d7c2255bf1bdc3e74521f1e1dc3cd5))
+
+## [2.0.2](https://github.com/cmdaltctr/niftypm-mcp/compare/v2.0.1...v2.0.2) (2026-11-23)
+
+
+### Bug Fixes
+
+* **local-sync:** rescan mirrors when a mutation targets an unknown entity id ([25b2618](https://github.com/cmdaltctr/niftypm-mcp/commit/25b2618fc167d2a2469880ffa9b1d03be9b6dfa0))
+
+## [2.0.1](https://github.com/cmdaltctr/niftypm-mcp/compare/v2.0.0...v2.0.1) (2026-11-23)
+
+
+### Bug Fixes
+
+* **client:** show date-valued Retry-After correctly; clarify api-auth spec and rollback ([4b6d685](https://github.com/cmdaltctr/niftypm-mcp/commit/4b6d685e37e96a54eaf9dca509831ee092bcda3a))
+* **client:** show Retry-After wait time on 429 rate-limit errors ([7fe1082](https://github.com/cmdaltctr/niftypm-mcp/commit/7fe108232951e195b7b7eba48cdfcf4606728935))
+* **deps:** bump handlebars to 4.7.10 to clear critical audit findings ([dd07e80](https://github.com/cmdaltctr/niftypm-mcp/commit/dd07e80242b398448fdb57185b552b835d2034d3))
+
 # [2.0.0](https://github.com/cmdaltctr/niftypm-mcp/compare/v1.6.0...v2.0.0) (2026-10-08)
 
 
