@@ -45,10 +45,5 @@ export function createMockClient() {
     v3Delete: vi.fn().mockResolvedValue({}),
     v3List: vi.fn().mockResolvedValue({ data: [], hasMore: false, nextCursor: null }),
     v3ListAll: vi.fn().mockResolvedValue([]),
-    // Internal API methods (api.niftypm.com — legacy; removed in task 13.4)
-    internalGet: vi.fn().mockResolvedValue({ data: "mock-internal-get" }),
-    internalPost: vi.fn().mockResolvedValue({ data: "mock-internal-post" }),
-    internalPut: vi.fn().mockResolvedValue({ data: "mock-internal-put" }),
-    internalDelete: vi.fn().mockResolvedValue({ data: "mock-internal-delete" }),
   };
 }

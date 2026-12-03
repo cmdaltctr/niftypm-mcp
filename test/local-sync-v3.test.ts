@@ -24,9 +24,7 @@ function makeClient() {
     clientSecret: "",
     accessToken: "",
     refreshToken: "",
-    teamToken: "",
     baseUrl: "https://openapi.niftypm.com",
-    internalBaseUrl: "https://api.niftypm.com",
     enabledTools: {} as any,
     disabledTools: [],
   });

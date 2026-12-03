@@ -84,8 +84,8 @@
 
 - [x] 13.1 Run a live read-only smoke check with the API token: one `limit=1` read for each migrated read group (tasks, statuses, lists, labels, members, projects, portfolios, documents, files, messages, chats, webhooks, custom fields, time entries, checklists, checklist items). Do not print the token. Verify: each read returns `200` and the v3 envelope; record the status codes in the PR.
 - [x] 13.2 Run `niftypm sync` against a copy of one mirror file in a scratch folder. Verify: the diff with the v1.0 result shows no key or layout changes.
-- [ ] 13.3 With the operator's written approval, run one write per scope on a scratch task in a scratch project: create, update and delete a checklist and an item; update a task. Verify: each write returns `2xx`; the operator confirms the scratch data is gone.
-- [ ] 13.4 Remove `internalBaseUrl`, the `internal*` client methods, `NIFTYPM_TEAM_TOKEN` and the `team_token` loading from `src/config.ts` and `src/client.ts`. Verify: `grep -rn "api.niftypm.com\|teamToken\|team_token" src` returns nothing, and `bun run test` passes.
+- [x] 13.3 With the operator's written approval, run one write per scope on a scratch task in a scratch project: create, update and delete a checklist and an item; update a task. Verify: each write returns `2xx`; the operator confirms the scratch data is gone.
+- [x] 13.4 Remove `internalBaseUrl`, the `internal*` client methods, `NIFTYPM_TEAM_TOKEN` and the `team_token` loading from `src/config.ts` and `src/client.ts`. Verify: `grep -rn "api.niftypm.com\|teamToken\|team_token" src` returns nothing, and `bun run test` passes.
 - [ ] 13.5 Release 3.0.0 and switch the local MCP configuration to it by **31 March 2027** (latest **1 June 2027**). Verify: `niftypm_get_current_user` and `niftypm_list_tasks` work in a fresh MCP session.
 
 ## Workflow follow-up

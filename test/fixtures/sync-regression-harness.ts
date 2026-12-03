@@ -12,7 +12,7 @@ export type HttpOverride = (url: URL, init: RequestInit) => unknown | Promise<un
 export function realClient(): NiftyPMClient {
   return new NiftyPMClient({
     apiToken: "", clientId: "synthetic", clientSecret: "synthetic", accessToken: "synthetic", refreshToken: "",
-    teamToken: "", baseUrl: "https://synthetic.invalid", internalBaseUrl: "https://internal.synthetic.invalid",
+    baseUrl: "https://synthetic.invalid",
     enabledTools: {} as any, disabledTools: [],
   });
 }

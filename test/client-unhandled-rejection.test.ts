@@ -24,8 +24,8 @@ describe("standalone real-client rejection containment", () => {
       globalThis.fetch = async () => new Response(null, { status: 204 });
       const client = new NiftyPMClient({
         apiToken: marker, clientId: "synthetic", clientSecret: "synthetic",
-        accessToken: "synthetic", refreshToken: "", teamToken: "",
-        baseUrl: "https://synthetic.invalid", internalBaseUrl: "https://internal.synthetic.invalid",
+        accessToken: "synthetic", refreshToken: "",
+        baseUrl: "https://synthetic.invalid",
         enabledTools: {}, disabledTools: [],
       });
       client.onMutation = async () => { throw new Error(marker); };

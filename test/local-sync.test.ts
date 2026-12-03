@@ -91,9 +91,7 @@ describe("MutationEntry callback", () => {
       clientSecret: "x",
       accessToken: "x",
       refreshToken: "",
-      teamToken: "",
       baseUrl: "http://localhost",
-      internalBaseUrl: "http://localhost",
       enabledTools: {} as any,
       disabledTools: [],
     });
@@ -123,9 +121,7 @@ describe("MutationEntry callback", () => {
       clientSecret: "x",
       accessToken: "x",
       refreshToken: "",
-      teamToken: "",
       baseUrl: "http://localhost",
-      internalBaseUrl: "http://localhost",
       enabledTools: {} as any,
       disabledTools: [],
     });
@@ -215,9 +211,7 @@ describe("LocalSync.discover", () => {
       clientSecret: "x",
       accessToken: "x",
       refreshToken: "",
-      teamToken: "",
       baseUrl: "http://localhost",
-      internalBaseUrl: "http://localhost",
       enabledTools: {} as any,
       disabledTools: [],
     });
@@ -239,9 +233,7 @@ describe("LocalSync.discover", () => {
       clientSecret: "x",
       accessToken: "x",
       refreshToken: "",
-      teamToken: "",
       baseUrl: "http://localhost",
-      internalBaseUrl: "http://localhost",
       enabledTools: {} as any,
       disabledTools: [],
     });
@@ -267,9 +259,7 @@ describe("Endpoint classification", () => {
       clientSecret: "x",
       accessToken: "x",
       refreshToken: "",
-      teamToken: "",
       baseUrl: "http://localhost",
-      internalBaseUrl: "http://localhost",
       enabledTools: {} as any,
       disabledTools: [],
     });
@@ -297,9 +287,7 @@ describe("Project ID resolution", () => {
     clientSecret: "x",
     accessToken: "x",
     refreshToken: "",
-    teamToken: "",
     baseUrl: "http://localhost",
-    internalBaseUrl: "http://localhost",
     enabledTools: {} as any,
     disabledTools: [],
   });

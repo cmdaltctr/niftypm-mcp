@@ -225,9 +225,7 @@ describe("registerChecklistsTools (v3)", () => {
         clientSecret: "",
         accessToken: "",
         refreshToken: "",
-        teamToken: "should-never-be-used",
         baseUrl: "https://openapi.niftypm.com",
-        internalBaseUrl: "https://api.niftypm.com",
         enabledTools: {} as NiftyPMConfig["enabledTools"],
         disabledTools: [],
       });
