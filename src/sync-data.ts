@@ -43,6 +43,23 @@ function readOptionalString(row: Record<string, unknown>, keys: string[], collec
   return undefined;
 }
 
+function readTaskNiceId(row: Record<string, unknown>): string | undefined {
+  if (Object.hasOwn(row, "identifier") && row.identifier != null) {
+    if (typeof row.identifier !== "string") {
+      throw new SyncError("Invalid tasks field; sync was refused.");
+    }
+    return row.identifier;
+  }
+  if (Object.hasOwn(row, "niceId") && row.niceId != null) {
+    if (typeof row.niceId === "string") return row.niceId;
+    if (typeof row.niceId === "number" && Number.isFinite(row.niceId)) {
+      return String(row.niceId);
+    }
+    throw new SyncError("Invalid tasks field; sync was refused.");
+  }
+  return readOptionalString(row, ["nice_id"], "tasks");
+}
+
 function readOptionalNullableString(row: Record<string, unknown>, keys: string[], collection: Collection): string | null | undefined {
   let sawNull = false;
   for (const key of keys) {
@@ -169,7 +186,7 @@ function normalizeRow(value: unknown, collection: Collection, projectId?: string
   const parentTaskId = readOptionalString(value, ["parentTaskId", "parent_task_id"], collection);
   const normalized: NormalizedTaskRow = {
     id: value.id,
-    nice_id: readOptionalString(value, ["niceId", "nice_id"], collection),
+    nice_id: readTaskNiceId(value),
     name: readOptionalString(value, ["name"], collection),
     description: readOptionalString(value, ["description"], collection),
     task_group: readOptionalString(value, ["statusId", "task_group"], collection),
@@ -204,6 +221,9 @@ function buildV3Query(collection: Collection, params: Record<string, unknown>): 
         query[key] = value;
       }
     }
+  }
+  if (collection === "tasks" && query.expand === undefined) {
+    query.expand = "labels,assignees";
   }
   query.limit = PAGE_SIZE;
   return query;

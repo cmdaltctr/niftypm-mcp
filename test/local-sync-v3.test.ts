@@ -189,6 +189,68 @@ describe("v3 mirror parity and ADR-001 fixtures", () => {
     });
   });
 
+  it("maps live v3 numeric niceId + string identifier and requests expand=labels,assignees", async () => {
+    const seenUrls: URL[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL) => {
+        const url = new URL(String(input));
+        seenUrls.push(url);
+        switch (url.pathname) {
+          case "/api/v3/labels":
+            return Response.json({
+              data: [{ id: "lab1", name: "bug", color: "#ff0000" }],
+              hasMore: false,
+              nextCursor: null,
+            });
+          case "/api/v3/statuses":
+            return Response.json({
+              data: [{ id: "st1", name: "Todo", order: 1, projectId: "proj1" }],
+              hasMore: false,
+              nextCursor: null,
+            });
+          case "/api/v3/lists":
+            return Response.json({ data: [], hasMore: false, nextCursor: null });
+          case "/api/v3/members":
+            return Response.json({
+              data: [{ id: "m1", name: "Alice" }],
+              hasMore: false,
+              nextCursor: null,
+            });
+          case "/api/v3/tasks":
+            return Response.json({
+              data: [
+                {
+                  id: "t1",
+                  niceId: 1,
+                  identifier: "SYN-1",
+                  name: "Live shape task",
+                  projectId: "proj1",
+                  statusId: "st1",
+                  labels: [{ id: "lab1", name: "bug", color: "#ff0000" }],
+                  assignees: [{ id: "m1", name: "Alice" }],
+                  completed: false,
+                  archived: false,
+                },
+              ],
+              hasMore: false,
+              nextCursor: null,
+            });
+          default:
+            throw new Error(`Unexpected URL ${url.pathname}`);
+        }
+      }),
+    );
+
+    const bundle = await fetchBundle(makeClient(), { id: "proj1", nice_id: "SYN", name: "Demo" });
+    const json = buildProjectJson(bundle);
+    const taskUrl = seenUrls.find((u) => u.pathname === "/api/v3/tasks");
+    expect(taskUrl?.searchParams.get("expand")).toBe("labels,assignees");
+    expect(json.tasks[0]?.nice_id).toBe("SYN-1");
+    expect(json.tasks[0]?.labels).toEqual(["bug"]);
+    expect(json.tasks[0]?.assignees).toEqual(["m1"]);
+  });
+
   it("preserves legacy string story_points in mergeTasks only when fresh value is null", () => {
     const prev: any[] = [
       { id: "t1", story_points: "3", subtasks: [] },

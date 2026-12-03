@@ -123,10 +123,17 @@ def build_project_json(bundle):
         else:
             parent_tasks_raw.append(t)
 
+    def task_ref(t):
+        ref = t.get("identifier")
+        if ref is not None:
+            return str(ref)
+        nice = t.get("niceId")
+        return str(nice) if nice is not None else None
+
     id_to_nice = {
-        t["id"]: t["niceId"]
+        t["id"]: task_ref(t)
         for t in tasks_raw
-        if "id" in t and "niceId" in t and t["niceId"]
+        if "id" in t and task_ref(t)
     }
 
     used_label_ids = set()
@@ -148,7 +155,7 @@ def build_project_json(bundle):
 
         out_tasks.append({
             "id": t.get("id"),
-            "nice_id": t.get("niceId"),
+            "nice_id": task_ref(t),
             "name": t.get("name", ""),
             "task_list": tg_name,
             "milestone": ms_name,
