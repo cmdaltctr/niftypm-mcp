@@ -1,3 +1,36 @@
+# [3.0.0](https://github.com/cmdaltctr/niftypm-mcp/compare/v2.1.1...v3.0.0) (2026-12-03)
+
+
+* Merge pull request [#5](https://github.com/cmdaltctr/niftypm-mcp/issues/5) from cmdaltctr/feat/v3-migration-plan ([a7dbd25](https://github.com/cmdaltctr/niftypm-mcp/commit/a7dbd25278ecac9e88424c70624f20bc7484c155))
+
+
+### Bug Fixes
+
+* **deps:** bump cross-spawn to 7.1.2 to clear critical audit finding ([4ec8367](https://github.com/cmdaltctr/niftypm-mcp/commit/4ec83670e87ec77506bae8811f66df8fcfe29716))
+* **local-sync:** map v3 task identifier and expand labels/assignees ([4896314](https://github.com/cmdaltctr/niftypm-mcp/commit/4896314bf155b510234c65013cbb7f4eade44aaa))
+* **tasks:** pass or resolve projectId on v3 task creation ([0183a58](https://github.com/cmdaltctr/niftypm-mcp/commit/0183a58b26cb7c920e9ed5ff601c7bcd3a2741d7))
+* **test:** read v3 document content schema from tracked fixture ([5a3ab99](https://github.com/cmdaltctr/niftypm-mcp/commit/5a3ab994e7bf644182e5096969b3533ebc59f705))
+* **v3:** address PR [#5](https://github.com/cmdaltctr/niftypm-mcp/issues/5) CodeRabbit and diff-review findings ([c3f0140](https://github.com/cmdaltctr/niftypm-mcp/commit/c3f014039bcfa61a635733a386f98075945c5ca3))
+
+
+### Features
+
+* **checklists:** migrate checklist tools to NiftyPM API v3 ([7e7fe43](https://github.com/cmdaltctr/niftypm-mcp/commit/7e7fe438a944f1302eb0ce5bd748fc3234dd34ad))
+* **client:** add NiftyPM API v3 request layer ([3d4cb98](https://github.com/cmdaltctr/niftypm-mcp/commit/3d4cb98a0d9e5d77d4ce4ba49ee96b610cecd0e2))
+* **core-tools:** migrate labels, members, chats, and custom fields to API v3 ([b79d89e](https://github.com/cmdaltctr/niftypm-mcp/commit/b79d89e531eb68834d64559b742540e66be7dd73))
+* **documents,files:** migrate documents and files tools to API v3 ([987142a](https://github.com/cmdaltctr/niftypm-mcp/commit/987142a672f867ab37c66e8e08944583f17a343a))
+* **local-sync:** migrate mirror fetches and mutation interception to API v3 ([7ce9980](https://github.com/cmdaltctr/niftypm-mcp/commit/7ce998064e43c59a02b3bfab99385ff7108c5625))
+* **messages,webhooks,time,users:** migrate remaining domain tools to API v3 ([0ffd689](https://github.com/cmdaltctr/niftypm-mcp/commit/0ffd6895eecf2144600e955b29a61d17e584cd6c))
+* **projects,subteams:** migrate projects and portfolios tools to API v3 ([32a3bce](https://github.com/cmdaltctr/niftypm-mcp/commit/32a3bce7e05aba18b9b59f4f4fc7bdd7919e5dac))
+* **taskgroups,milestones:** migrate statuses and lists tools to API v3 ([4096687](https://github.com/cmdaltctr/niftypm-mcp/commit/40966875253b5da0359d53415aa9bc3454bbfb1b))
+* **tasks:** migrate 22 task tools to NiftyPM API v3 ([a524115](https://github.com/cmdaltctr/niftypm-mcp/commit/a5241151ee9c549e7771672f5b5a3185bf62f62a))
+* **tools:** add legacy v1.0 sunset notices and v3 migration contract tests ([c959130](https://github.com/cmdaltctr/niftypm-mcp/commit/c959130abee4b4b68b87a454c52dcfbbdb830ba5))
+
+
+### BREAKING CHANGES
+
+* 99 migrated MCP tools now return NiftyPM API v3 camelCase response shapes, use cursor-based pagination instead of offset, and drop NIFTYPM_TEAM_TOKEN and private api.niftypm.com routes in favour of public /api/v3 endpoints.
+
 ## [2.1.1](https://github.com/cmdaltctr/niftypm-mcp/compare/v2.1.0...v2.1.1) (2026-11-23)
 
 
