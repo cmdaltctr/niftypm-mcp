@@ -1,6 +1,8 @@
 {
   "source": "https://developers.niftypm.com/",
   "source_schema_sha256": "f215268be9c2d924bd614534d03a3917efd52f87f5b69a5b09882d64dcb13a01",
+  "source_v3": "https://developers.niftypm.com/docs/api/v3/0.185.0/nifty-v3-openapi.json",
+  "source_v3_sha256": "07a084719ab97e66f5619e726cb824d3fe2325dd2daafcae239c89b62597225f",
   "requests": {
     "POST /api/v1.0/docs": {
       "operationId": "DocumentsApiController_createDocument",
@@ -13,6 +15,12 @@
     "PUT /api/v1.0/docs/{document_id}": {
       "operationId": "DocumentsApiController_editDocument",
       "content": { "type": "object" }
+    },
+    "POST /api/v3/documents": {
+      "content": { "type": "string", "description": "Markdown document body" }
+    },
+    "POST /api/v3/documents/{id}/append": {
+      "content": { "type": "string", "description": "Markdown text to append" }
     }
   }
 }

@@ -6,16 +6,9 @@ import { z } from "zod";
 import { registerDocumentsTools } from "../src/tools/documents.js";
 import { createMockClient, createMockServer } from "./helpers.js";
 
-const v1Api = JSON.parse(
+const apiSchemas = JSON.parse(
   readFileSync(new URL("./fixtures/nifty-document-content-schemas.json", import.meta.url), "utf8"),
 ) as { requests: Record<string, { content: { type: string } }> };
-
-const v3Spec = JSON.parse(
-  readFileSync(new URL("../docs/api/v3-openapi-source.json", import.meta.url), "utf8"),
-) as {
-  paths: Record<string, any>;
-  components: { schemas: Record<string, { properties: Record<string, { type: string }> }> };
-};
 
 const markdownContent = "# Report\n\n- **Aggregate results** (1,123 pages)\n";
 
@@ -31,7 +24,7 @@ describe("v3 Markdown document content contracts", () => {
     const tool = server.getTool("niftypm_create_document")!;
 
     it("advertises the same string type as v3 POST /documents", () => {
-      const upstreamContent = v3Spec.components.schemas.documentCreate.properties.content;
+      const upstreamContent = apiSchemas.requests["POST /api/v3/documents"].content;
       const advertised = z.toJSONSchema(tool.parameters);
       expect(upstreamContent.type).toBe("string");
       expect(advertised.properties?.content?.type).toBe(upstreamContent.type);
@@ -82,9 +75,7 @@ describe("v3 Markdown document content contracts", () => {
     const tool = server.getTool("niftypm_update_document")!;
 
     it("advertises the same string type as v3 POST /documents/{id}/append", () => {
-      const upstreamContent =
-        v3Spec.paths["/documents/{id}/append"].post.requestBody.content["application/json"].schema
-          .properties.content;
+      const upstreamContent = apiSchemas.requests["POST /api/v3/documents/{id}/append"].content;
       const advertised = z.toJSONSchema(tool.parameters);
       expect(upstreamContent.type).toBe("string");
       expect(advertised.properties?.content?.type).toBe(upstreamContent.type);
@@ -134,7 +125,7 @@ describe("niftypm_create_personal_document content contract (legacy v1.0)", () =
   };
 
   it("advertises the same object type as the upstream v1.0 API schema", () => {
-    const upstreamContent = v1Api.requests["POST /api/v1.0/docs/personal"].content;
+    const upstreamContent = apiSchemas.requests["POST /api/v1.0/docs/personal"].content;
     const advertised = z.toJSONSchema(tool.parameters);
     expect(upstreamContent.type).toBe("object");
     expect(advertised.properties?.content?.type).toBe(upstreamContent.type);
