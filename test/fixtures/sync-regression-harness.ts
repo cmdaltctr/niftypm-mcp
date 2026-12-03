@@ -11,7 +11,7 @@ export type HttpOverride = (url: URL, init: RequestInit) => unknown | Promise<un
 /** Construct the real client with entirely synthetic settings. */
 export function realClient(): NiftyPMClient {
   return new NiftyPMClient({
-    clientId: "synthetic", clientSecret: "synthetic", accessToken: "synthetic", refreshToken: "",
+    apiToken: "", clientId: "synthetic", clientSecret: "synthetic", accessToken: "synthetic", refreshToken: "",
     teamToken: "", baseUrl: "https://synthetic.invalid", internalBaseUrl: "https://internal.synthetic.invalid",
     enabledTools: {} as any, disabledTools: [],
   });
@@ -37,7 +37,7 @@ export function syncHarness(options: { autoSync?: string } = { autoSync: "true" 
   const stderr = vi.spyOn(console, "error").mockImplementation(() => {});
   const calls: { url: URL; method: string }[] = [];
   let override: HttpOverride | undefined;
-  let mutationResult: unknown = { id: "task1", project_id: "proj1" };
+  let mutationResult: unknown = { id: "task1", projectId: "proj1" };
   vi.stubGlobal("fetch", vi.fn(async (input: string | URL, init: RequestInit = {}) => {
     const url = new URL(String(input));
     const method = init.method || "GET";
@@ -65,7 +65,7 @@ export function syncHarness(options: { autoSync?: string } = { autoSync: "true" 
     http: (handler: HttpOverride) => { override = handler; },
     response: (value: unknown) => { mutationResult = value; },
     getCalls: () => calls.filter((call) => call.method === "GET"),
-    async mutate(endpoint = "/api/v1.0/tasks/task1", body: unknown = { project_id: "proj1" }, method = "PUT") {
+    async mutate(endpoint = "/api/v3/tasks/task1", body: unknown = { projectId: "proj1" }, method = "PATCH") {
       const start = captured.length;
       const result = await client.request(endpoint, { method, body: JSON.stringify(body) });
       await Promise.all(captured.slice(start));

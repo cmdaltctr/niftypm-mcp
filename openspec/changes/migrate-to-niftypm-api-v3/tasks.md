@@ -64,11 +64,11 @@
 
 ## 11. Local mirror and mutation interception
 
-- [ ] 11.1 Add v3 fixtures for the ADR-001 regression cases: wrapped collections, empty page that claims more, repeated IDs, and subtasks next to parents. Write failing tests in the `test/local-sync-*.test.ts` and `test/cli-*-regression.test.ts` files that expect v3 fetches. Verify: the tests fail on the current code.
-- [ ] 11.2 Write a failing test that a v3 mirror refresh writes the same keys and layout as a v1.0 refresh of the same data. Verify: the test fails on the current code.
-- [ ] 11.3 Move `src/sync-data.ts` to `v3ListAll` and the collection map in `design.md` Decision 9. Verify: `bunx vitest run test/sync-bootstrap.test.ts test/local-sync.test.ts` passes.
-- [ ] 11.4 Update `endpointInfo` in `src/local-sync.ts` for v3 paths, action paths and `PATCH`. Verify: the `local-sync` delta spec scenarios pass as tests.
-- [ ] 11.5 Run the full suite. Verify: `bun run test` passes, and `bun run build` exits 0.
+- [x] 11.1 Add v3 fixtures for the ADR-001 regression cases: wrapped collections, empty page that claims more, repeated IDs, and subtasks next to parents. Write failing tests in the `test/local-sync-*.test.ts` and `test/cli-*-regression.test.ts` files that expect v3 fetches. Verify: the tests fail on the current code.
+- [x] 11.2 Write a failing test that a v3 mirror refresh writes the same keys and layout as a v1.0 refresh of the same data. Verify: the test fails on the current code.
+- [x] 11.3 Move `src/sync-data.ts` to `v3ListAll` and the collection map in `design.md` Decision 9. Verify: `bunx vitest run test/sync-bootstrap.test.ts test/local-sync.test.ts` passes.
+- [x] 11.4 Update `endpointInfo` in `src/local-sync.ts` for v3 paths, action paths and `PATCH`. Verify: the `local-sync` delta spec scenarios pass as tests.
+- [x] 11.5 Run the full suite. Verify: `bun run test` passes, and `bun run build` exits 0.
 
 ## 12. Legacy tools, configuration, docs and specs
 

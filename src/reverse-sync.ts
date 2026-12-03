@@ -49,6 +49,7 @@ export interface BundleTask {
   due_date?: string | null;
   start_date?: string | null;
   total_subtasks?: number;
+  subtasks?: any[];
   completed?: boolean;
   completed_on?: string | null;
   assignees?: string[];
@@ -229,8 +230,8 @@ export function buildProjectJson(bundle: Bundle): ProjectJson {
       due_date: dateOnly(t.due_date),
       start_date: dateOnly(t.start_date),
       dependency: depNice,
-      subtasks: [],
-      total_subtasks: t.total_subtasks || 0,
+      subtasks: Array.isArray(t.subtasks) ? t.subtasks : [],
+      total_subtasks: t.total_subtasks ?? (Array.isArray(t.subtasks) ? t.subtasks.length : 0),
       completed: t.completed || false,
       completed_on: t.completed_on ?? null,
       assignees: t.assignees || [],

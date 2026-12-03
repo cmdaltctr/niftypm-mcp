@@ -649,12 +649,18 @@ export class NiftyPMClient {
    */
   async v3List<T>(path: string, params?: Record<string, any>): Promise<V3ListPage<T>> {
     const raw = await this.v3Get<any>(path, params);
-    if (!raw || typeof raw !== "object" || !Array.isArray(raw.data)) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw) || !Array.isArray(raw.data)) {
       throw new Error(`NiftyPM API v3 list response from ${path} did not contain a data array`);
+    }
+    if (["tasks", "items", "projects", "members"].some((k) => Object.hasOwn(raw, k))) {
+      throw new Error(`NiftyPM API v3 list response from ${path} contained mixed legacy envelope keys`);
+    }
+    if (typeof raw.hasMore !== "boolean") {
+      throw new Error(`NiftyPM API v3 list response from ${path} is missing a boolean hasMore flag`);
     }
     const page: V3ListPage<T> = {
       data: raw.data as T[],
-      hasMore: Boolean(raw.hasMore),
+      hasMore: raw.hasMore,
       nextCursor: typeof raw.nextCursor === "string" ? raw.nextCursor : null,
     };
     if (typeof raw.total === "number") page.total = raw.total;

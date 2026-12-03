@@ -29,7 +29,7 @@ describe("real NiftyPMClient mutation callback containment", () => {
     expect(entries).toEqual([]);
   });
 
-  it.each(["HEAD", "PATCH", "OPTIONS"])("%s is outside POST/PUT/DELETE notification", async (method) => {
+  it.each(["HEAD", "OPTIONS"])("%s is outside POST/PUT/PATCH/DELETE notification", async (method) => {
     http();
     const client = realClient();
     const entries: MutationEntry[] = [];
@@ -39,8 +39,8 @@ describe("real NiftyPMClient mutation callback containment", () => {
   });
 
   it.each([
-    ["POST", 200], ["PUT", 200], ["DELETE", 200],
-    ["POST", 204], ["PUT", 204], ["DELETE", 204],
+    ["POST", 200], ["PUT", 200], ["PATCH", 200], ["DELETE", 200],
+    ["POST", 204], ["PUT", 204], ["PATCH", 204], ["DELETE", 204],
   ] as const)("%s HTTP %s forwards parsed bodies once and returns before the hook completes", async (method, status) => {
     http(status);
     const client = realClient();

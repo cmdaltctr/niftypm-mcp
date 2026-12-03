@@ -10,7 +10,7 @@ describe("LocalSync consent and ownership through real HTTP hooks", () => {
   it.each([undefined, "false", "TRUE", "1", "true"])("requires exact NIFTYPM_AUTO_SYNC=true (%s)", async (setting) => {
     const h = syncHarness({ autoSync: setting });
     const discovered = h.sync.discover();
-    await h.mutate("/api/v1.0/projects/proj1", {}, "PUT");
+    await h.mutate("/api/v3/projects/proj1", {}, "PATCH");
     if (setting === "true") {
       expect(h.getCalls()).toHaveLength(1);
       expect(h.read().project.name).toBe("Cloud synthetic project");
@@ -31,7 +31,7 @@ describe("LocalSync consent and ownership through real HTTP hooks", () => {
     const discovered = h.sync.discover();
     expect.soft(discovered.has("proj1")).toBe(false);
     expect.soft(discovered.get("proj2")).toBe(otherFile);
-    await h.mutate("/api/v1.0/projects/proj1", {});
+    await h.mutate("/api/v3/projects/proj1", {});
     expect.soft(h.getCalls()).toHaveLength(0);
     expect(h.bytes() === h.original).toBe(true);
   });
@@ -53,7 +53,7 @@ describe("LocalSync consent and ownership through real HTTP hooks", () => {
     writeFileSync(join(h.directory, "other.json"), JSON.stringify(second));
     h.sync.discover();
     h.response({ id: "lab1" });
-    await h.mutate("/api/v1.0/labels/lab1", {}, "DELETE");
+    await h.mutate("/api/v3/labels/lab1", {}, "DELETE");
     expect(h.getCalls()).toHaveLength(0);
     expect(h.bytes() === h.original).toBe(true);
   });
@@ -64,10 +64,10 @@ describe("LocalSync consent and ownership through real HTTP hooks", () => {
     second.meta.niftypm_project_id = "proj2";
     writeFileSync(join(h.directory, "other.json"), JSON.stringify(second));
     h.sync.discover();
-    h.response({ id: "lab1", project_id: "proj1" });
-    await h.mutate("/api/v1.0/labels/lab1", { project_id: "proj1" });
+    h.response({ id: "lab1", projectId: "proj1" });
+    await h.mutate("/api/v3/labels/lab1", { projectId: "proj1" });
     expect(h.read().labels).toHaveLength(7);
-    expect(h.getCalls().every(({ url }) => !url.searchParams.has("project_id"))).toBe(true);
+    expect(h.getCalls().every(({ url }) => !url.searchParams.has("projectId"))).toBe(true);
   });
 
   it.each([
@@ -87,7 +87,7 @@ describe("LocalSync consent and ownership through real HTTP hooks", () => {
     writeFileSync(join(h.directory, "other.json"), JSON.stringify(second));
     h.sync.discover();
     h.response(response);
-    await h.mutate("/api/v1.0/tasks/task1", request);
+    await h.mutate("/api/v3/tasks/task1", request);
     expect.soft(h.getCalls()).toHaveLength(0);
     expect(h.bytes() === h.original).toBe(true);
   });
@@ -98,55 +98,55 @@ describe("LocalSync consent and ownership through real HTTP hooks", () => {
     moved.meta.niftypm_project_id = "proj2";
     const movedBytes = JSON.stringify(moved, null, 1) + "\n";
     writeFileSync(h.filepath, movedBytes);
-    await h.mutate("/api/v1.0/projects/proj1", {});
+    await h.mutate("/api/v3/projects/proj1", {});
     expect(h.bytes() === movedBytes).toBe(true);
   });
 
   it("rejects fetched project metadata with a different ID", async () => {
     const h = syncHarness();
-    h.http((url) => url.pathname === "/api/v1.0/projects/proj1" ? { id: "proj2", name: "Foreign synthetic project" } : undefined);
-    await h.mutate("/api/v1.0/projects/proj1", {});
+    h.http((url) => url.pathname === "/api/v3/projects/proj1" ? { id: "proj2", name: "Foreign synthetic project" } : undefined);
+    await h.mutate("/api/v3/projects/proj1", {});
     expect(h.bytes() === h.original).toBe(true);
   });
 
   it("a new task committed through the writer is indexed for the next body-less mutation", async () => {
     const h = syncHarness();
-    const added = { ...tasks[0], id: "newTask", nice_id: "SYN-49", name: "New synthetic task" };
+    const added = { ...tasks[0], id: "newTask", niceId: "SYN-49", name: "New synthetic task" };
     let taskReads = 0;
     h.http((url) => {
-      if (url.pathname !== "/api/v1.0/tasks") return;
+      if (url.pathname !== "/api/v3/tasks") return;
       taskReads++;
-      return { tasks: [...tasks, added], hasMore: false };
+      return { data: [...tasks, added], hasMore: false, nextCursor: null };
     });
     await h.mutate();
     h.response({ id: "newTask" });
-    await h.mutate("/api/v1.0/tasks/newTask", {}, "DELETE");
+    await h.mutate("/api/v3/tasks/newTask", {}, "DELETE");
     expect.soft(taskReads).toBe(2);
     expect(h.read().tasks.map((t) => t.id)).toContain("newTask");
   });
 
   it("deleted task ownership is removed from the index after a successful commit", async () => {
     const h = syncHarness();
-    h.http((url) => url.pathname === "/api/v1.0/tasks" ? { tasks: tasks.slice(1), hasMore: false } : undefined);
-    await h.mutate("/api/v1.0/tasks/task2");
+    h.http((url) => url.pathname === "/api/v3/tasks" ? { data: tasks.slice(1), hasMore: false, nextCursor: null } : undefined);
+    await h.mutate("/api/v3/tasks/task2");
     const getCount = h.getCalls().length;
     h.response({ id: "task1" });
-    await h.mutate("/api/v1.0/tasks/task1", {});
+    await h.mutate("/api/v3/tasks/task1", {});
     expect(h.getCalls()).toHaveLength(getCount);
   });
 
   it("identifies an unsupported mutation safely without echoing its URL", async () => {
     const h = syncHarness();
     const privateValue = "synthetic-private-url-value";
-    await h.mutate(`/api/v1.0/docs/doc1?value=${privateValue}`, {});
+    await h.mutate(`/api/v3/documents/doc1?value=${privateValue}`, {});
     const messages = h.stderr.mock.calls.flat().map(String);
-    expect(messages.some((message) => message.includes("Unsupported PUT operation skipped"))).toBe(true);
+    expect(messages.some((message) => message.includes("Unsupported PATCH operation skipped"))).toBe(true);
     expect(messages.some((message) => message.includes(privateValue))).toBe(false);
     expect(h.getCalls()).toHaveLength(0);
     expect(h.bytes() === h.original).toBe(true);
   });
 
-  it.each(["/api/v1.0/docs/doc1", "/api/v1.0/tasks/unknownEntity"])("unmapped or unresolvable %s skips without mirror changes", async (endpoint) => {
+  it.each(["/api/v3/documents/doc1", "/api/v3/tasks/unknownEntity"])("unmapped or unresolvable %s skips without mirror changes", async (endpoint) => {
     const h = syncHarness();
     h.response({ id: "unknownEntity" });
     await h.mutate(endpoint, {});
@@ -160,7 +160,7 @@ describe("LocalSync consent and ownership through real HTTP hooks", () => {
     added.tasks.push({ ...added.tasks[0], id: "taskAdded", nice_id: "SYN-99", name: "Added after startup" });
     writeFileSync(h.filepath, JSON.stringify(added));
     h.response({ id: "taskAdded" });
-    await h.mutate("/api/v1.0/tasks/taskAdded", {});
+    await h.mutate("/api/v3/tasks/taskAdded", {});
     expect(h.getCalls().length).toBeGreaterThan(0);
   });
 
@@ -169,18 +169,18 @@ describe("LocalSync consent and ownership through real HTTP hooks", () => {
     const entered = deferred();
     const release = deferred();
     h.http(async (url) => {
-      if (url.pathname !== "/api/v1.0/projects/proj1") return;
+      if (url.pathname !== "/api/v3/projects/proj1") return;
       entered.resolve();
       await release.promise;
       return { id: "proj1", name: "In flight" };
     });
-    const inFlight = h.mutate("/api/v1.0/projects/proj1", {});
+    const inFlight = h.mutate("/api/v3/projects/proj1", {});
     await entered.promise;
     writeFileSync(join(h.directory, "duplicate.json"), h.original);
     expect(h.sync.discover().has("proj1")).toBe(false);
     release.resolve();
     await inFlight;
-    const entry = { method: "PUT", endpoint: "/api/v1.0/tasks/task1", requestBody: {}, responseBody: {} };
+    const entry = { method: "PATCH", endpoint: "/api/v3/tasks/task1", requestBody: {}, responseBody: {} };
     expect(h.sync.resolveProjectId(entry)).toBeNull();
   });
 });

@@ -8,14 +8,27 @@ import { fetchCollection, fetchMilestones, fetchProject, isRecord, validId, merg
 import { readMirror, withMirror, writeMirror } from "./mirror-file.js";
 
 type EntityType = "tasks" | "task_lists" | "milestones" | "labels" | "project";
-const methods = new Set(["POST", "PUT", "DELETE"]);
-const types: Record<string, EntityType> = { tasks: "tasks", taskgroups: "task_lists", milestones: "milestones", labels: "labels", projects: "project" };
+const methods = new Set(["POST", "PUT", "PATCH", "DELETE"]);
+const types: Record<string, EntityType> = {
+  tasks: "tasks",
+  statuses: "task_lists",
+  taskgroups: "task_lists",
+  lists: "milestones",
+  milestones: "milestones",
+  labels: "labels",
+  projects: "project",
+};
 
 function endpointInfo(endpoint: string): { type: EntityType; id?: string } | undefined {
   const path = endpoint.split("?")[0];
-  const match = path.match(/^\/api\/v1\.0\/(tasks|taskgroups|milestones|labels|projects)(?:\/([a-zA-Z0-9_!-]+))?(?:\/.*)?$/);
-  if (!match || (match[1] === "projects" && (!match[2] || path !== `/api/v1.0/projects/${match[2]}`))) return;
-  return { type: types[match[1]], id: match[2] };
+  const v3Match = path.match(/^\/api\/v3\/(tasks|statuses|lists|labels|projects)(?:\/([a-zA-Z0-9_!-]+))?(?:\/.*)?$/);
+  if (v3Match) {
+    if (v3Match[1] === "projects" && (!v3Match[2] || path !== `/api/v3/projects/${v3Match[2]}`)) return;
+    return { type: types[v3Match[1]], id: v3Match[2] };
+  }
+  const v1Match = path.match(/^\/api\/v1\.0\/(tasks|taskgroups|milestones|labels|projects)(?:\/([a-zA-Z0-9_!-]+))?(?:\/.*)?$/);
+  if (!v1Match || (v1Match[1] === "projects" && (!v1Match[2] || path !== `/api/v1.0/projects/${v1Match[2]}`))) return;
+  return { type: types[v1Match[1]], id: v1Match[2] };
 }
 
 export class LocalSync {
@@ -117,14 +130,14 @@ export class LocalSync {
       } else {
         if (entityType === "tasks") {
           const [tasks, labels, taskgroups, milestones] = await Promise.all([
-            fetchCollection<NonNullable<Bundle["tasks"]>[number]>(this.client, "tasks", { project_id: projectId }, projectId),
+            fetchCollection<NonNullable<Bundle["tasks"]>[number]>(this.client, "tasks", { projectId }, projectId),
             fetchCollection<NonNullable<Bundle["labels"]>[number]>(this.client, "labels"),
-            fetchCollection<NonNullable<Bundle["taskgroups"]>[number]>(this.client, "taskgroups", { project_id: projectId }, projectId),
+            fetchCollection<NonNullable<Bundle["taskgroups"]>[number]>(this.client, "taskgroups", { projectId }, projectId),
             fetchMilestones(this.client, projectId),
           ]);
           Object.assign(bundle, { tasks, labels, taskgroups, milestones });
         } else if (entityType === "task_lists") {
-          bundle.taskgroups = await fetchCollection(this.client, "taskgroups", { project_id: projectId }, projectId);
+          bundle.taskgroups = await fetchCollection(this.client, "taskgroups", { projectId }, projectId);
         } else {
           bundle.milestones = await fetchMilestones(this.client, projectId);
         }
