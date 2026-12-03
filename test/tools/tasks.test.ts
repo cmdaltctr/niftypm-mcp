@@ -1,23 +1,26 @@
 /**
- * Tool registration tests for Tasks
- * Verifies tool names, parameter schemas, and endpoint mapping
+ * Contract tests for Tasks tools on NiftyPM API v3 (22 migrated tools + clone_task on v1.0).
+ * Covers method, path, camelCase body, query mapping, multi-call reporting,
+ * 429 stop, cursor/offset rules, unsupported inputs, and stale_write guidance.
  */
 
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect, beforeEach } from "vitest";
 import { registerTasksTools } from "../../src/tools/tasks.js";
+import { NiftyPMV3Error } from "../../src/client.js";
 import { createMockServer, createMockClient } from "../helpers.js";
 
-describe("registerTasksTools", () => {
-  const server = createMockServer();
-  const client = createMockClient();
+describe("registerTasksTools (v3)", () => {
+  let server: ReturnType<typeof createMockServer>;
+  let client: ReturnType<typeof createMockClient>;
 
-  registerTasksTools(server as any, client as any, []);
-
-  it("should register 23 task tools", () => {
-    expect(server.addTool).toHaveBeenCalledTimes(23);
+  beforeEach(() => {
+    server = createMockServer();
+    client = createMockClient();
+    registerTasksTools(server as any, client as any, []);
   });
 
-  it("should register tools with correct names", () => {
+  it("registers all 23 task tools with original names", () => {
+    expect(server.addTool).toHaveBeenCalledTimes(23);
     const names = server.getToolNames();
     expect(names).toContain("niftypm_list_tasks");
     expect(names).toContain("niftypm_get_task");
@@ -27,150 +30,388 @@ describe("registerTasksTools", () => {
     expect(names).toContain("niftypm_delete_tasks");
     expect(names).toContain("niftypm_complete_task");
     expect(names).toContain("niftypm_archive_task");
+    expect(names).toContain("niftypm_get_personal_tasks");
+    expect(names).toContain("niftypm_create_personal_task");
+    expect(names).toContain("niftypm_link_task");
+    expect(names).toContain("niftypm_update_task_milestone");
+    expect(names).toContain("niftypm_move_task");
+    expect(names).toContain("niftypm_move_tasks");
+    expect(names).toContain("niftypm_assign_task");
+    expect(names).toContain("niftypm_unassign_task");
+    expect(names).toContain("niftypm_add_task_labels");
+    expect(names).toContain("niftypm_remove_task_labels");
+    expect(names).toContain("niftypm_add_task_field");
+    expect(names).toContain("niftypm_get_task_fields");
+    expect(names).toContain("niftypm_update_task_field");
+    expect(names).toContain("niftypm_attach_task_document");
+    expect(names).toContain("niftypm_clone_task");
   });
 
-  describe("niftypm_list_tasks", () => {
-    const tool = server.getTool("niftypm_list_tasks")!;
+  // ── 1:1 tools ──────────────────────────────────────────────────────
 
-    it("should call GET /api/v1.0/tasks with params", async () => {
-      await tool.execute({ project_id: "proj-1", limit: 10 });
+  it("niftypm_list_tasks sends v3List /tasks with camelCase filters and cursor", async () => {
+    const page = { data: [{ id: "t1", name: "Task 1" }], hasMore: true, nextCursor: "c2" };
+    client.v3List.mockResolvedValueOnce(page);
 
-      expect(client.get).toHaveBeenCalledWith("/api/v1.0/tasks", {
-        project_id: "proj-1",
-        limit: 10,
-      });
+    const raw = await server.getTool("niftypm_list_tasks")!.execute({
+      project_id: "proj-1",
+      task_group_id: "st-1",
+      milestone_id: "ls-1",
+      member_id: "m-1",
+      completed: false,
+      archived: false,
+      limit: 200,
+      cursor: "c1",
     });
 
-    it("should return JSON string", async () => {
-      client.get.mockResolvedValueOnce([{ id: "t1", name: "Task 1" }]);
+    expect(client.v3List).toHaveBeenCalledWith("/tasks", {
+      projectId: "proj-1",
+      "statusId[eq]": "st-1",
+      "listId[eq]": "ls-1",
+      "assigneeId[eq]": "m-1",
+      "completed[eq]": false,
+      "archived[eq]": false,
+      limit: 200,
+      cursor: "c1",
+    });
+    expect(JSON.parse(raw)).toEqual(page);
+  });
 
-      const result = await tool.execute({});
-      expect(result).toBe(JSON.stringify([{ id: "t1", name: "Task 1" }], null, 2));
+  it("niftypm_list_tasks rejects non-zero offset naming cursor without calling API", async () => {
+    await expect(
+      server.getTool("niftypm_list_tasks")!.execute({ project_id: "p1", offset: 100 }),
+    ).rejects.toThrow(/cursor/i);
+    expect(client.v3List).not.toHaveBeenCalled();
+  });
+
+  it("niftypm_get_task sends GET /tasks/:id", async () => {
+    await server.getTool("niftypm_get_task")!.execute({ task_id: "task-123" });
+    expect(client.v3Get).toHaveBeenCalledWith("/tasks/task-123");
+  });
+
+  it("niftypm_create_task maps snake_case inputs to camelCase v3 body", async () => {
+    await server.getTool("niftypm_create_task")!.execute({
+      name: "Subtask",
+      task_group_id: "s1",
+      milestone_id: "l1",
+      task_id: "p1",
+      story_points: 3,
+      due_date: "2026-06-01T00:00:00.000Z",
+      start_date: "2026-05-01T00:00:00.000Z",
+      assignees: ["m1"],
+      labels: ["lb1"],
+      description: "Details",
+    });
+
+    expect(client.v3Post).toHaveBeenCalledWith("/tasks", {
+      name: "Subtask",
+      statusId: "s1",
+      listId: "l1",
+      parentTaskId: "p1",
+      storyPoints: 3,
+      dueAt: "2026-06-01T00:00:00.000Z",
+      startAt: "2026-05-01T00:00:00.000Z",
+      assignees: ["m1"],
+      labels: ["lb1"],
+      description: "Details",
     });
   });
 
-  describe("niftypm_get_task", () => {
-    const tool = server.getTool("niftypm_get_task")!;
+  it("niftypm_update_task sends PATCH /tasks/:id with only supplied fields and expectedUpdatedAt", async () => {
+    await server.getTool("niftypm_update_task")!.execute({
+      task_id: "task-1",
+      dependency: "task-0",
+      milestone_id: "ms-1",
+      story_points: 5,
+      due_date: "2026-07-01T00:00:00.000Z",
+      start_date: "2026-06-01T00:00:00.000Z",
+      expected_updated_at: "2026-05-31T12:00:00.000Z",
+    });
 
-    it("should call GET /api/v1.0/tasks/:id", async () => {
-      await tool.execute({ task_id: "task-123" });
-
-      expect(client.get).toHaveBeenCalledWith("/api/v1.0/tasks/task-123");
+    expect(client.v3Patch).toHaveBeenCalledWith("/tasks/task-1", {
+      dependencyId: "task-0",
+      listId: "ms-1",
+      storyPoints: 5,
+      dueAt: "2026-07-01T00:00:00.000Z",
+      startAt: "2026-06-01T00:00:00.000Z",
+      expectedUpdatedAt: "2026-05-31T12:00:00.000Z",
     });
   });
 
-  describe("niftypm_create_task", () => {
-    const tool = server.getTool("niftypm_create_task")!;
-
-    it("should call POST /api/v1.0/tasks with body", async () => {
-      const params = {
-        name: "New Task",
-        task_group_id: "tg-1",
-        assignees: ["user-1"],
-      };
-      await tool.execute(params);
-
-      expect(client.post).toHaveBeenCalledWith("/api/v1.0/tasks", params);
-    });
-  });
-
-  describe("niftypm_update_task", () => {
-    const tool = server.getTool("niftypm_update_task")!;
-
-    it("should call PUT /api/v1.0/tasks/:id with remaining params", async () => {
-      await tool.execute({ task_id: "task-1", name: "Updated" });
-
-      expect(client.put).toHaveBeenCalledWith("/api/v1.0/tasks/task-1", {
-        name: "Updated",
-      });
-    });
-
-    it("should forward dependency, milestone_id, assignees and story_points", async () => {
-      const parsed = tool.parameters.parse({
+  it("niftypm_update_task rejects whole-set assignees on PATCH and never calls v3Patch", async () => {
+    await expect(
+      server.getTool("niftypm_update_task")!.execute({
         task_id: "task-1",
-        dependency: "task-0",
-        milestone_id: "ms-1",
-        assignees: ["m-1", "m-2"],
-        story_points: 5,
+        assignees: ["m-1"],
+      }),
+    ).rejects.toThrow(/assignees/i);
+    expect(client.v3Patch).not.toHaveBeenCalled();
+  });
+
+  it("niftypm_update_task surfaces stale_write error with re-read guidance", async () => {
+    client.v3Patch.mockRejectedValueOnce(
+      new NiftyPMV3Error(
+        "NiftyPM API error (409) [stale_write]: Stale write. Read the record again and repeat the change.",
+        409,
+        "stale_write",
+      ),
+    );
+
+    const err = await server
+      .getTool("niftypm_update_task")!
+      .execute({ task_id: "t1", name: "x", expected_updated_at: "2026-01-01T00:00:00.000Z" })
+      .catch((e: Error) => e);
+    expect((err as Error).message).toContain("stale_write");
+    expect((err as Error).message).toMatch(/read .* again/i);
+  });
+
+  it("niftypm_delete_task sends DELETE /tasks/:id", async () => {
+    await server.getTool("niftypm_delete_task")!.execute({ task_id: "task-1" });
+    expect(client.v3Delete).toHaveBeenCalledWith("/tasks/task-1");
+  });
+
+  it("niftypm_complete_task sends PATCH /tasks/:id with { completed: true }", async () => {
+    await server.getTool("niftypm_complete_task")!.execute({ task_id: "task-1" });
+    expect(client.v3Patch).toHaveBeenCalledWith("/tasks/task-1", { completed: true });
+  });
+
+  it("niftypm_archive_task sends PATCH /tasks/:id with { archived: true }", async () => {
+    await server.getTool("niftypm_archive_task")!.execute({ task_id: "task-1" });
+    expect(client.v3Patch).toHaveBeenCalledWith("/tasks/task-1", { archived: true });
+  });
+
+  it("niftypm_get_personal_tasks sends v3List /tasks with scope=personal and rejects offset", async () => {
+    await server.getTool("niftypm_get_personal_tasks")!.execute({
+      limit: 25,
+      completed: false,
+      cursor: "cur_1",
+    });
+    expect(client.v3List).toHaveBeenCalledWith("/tasks", {
+      scope: "personal",
+      limit: 25,
+      cursor: "cur_1",
+      "completed[eq]": false,
+    });
+
+    await expect(
+      server.getTool("niftypm_get_personal_tasks")!.execute({ offset: 25 }),
+    ).rejects.toThrow(/cursor/i);
+  });
+
+  it("niftypm_create_personal_task sends POST /tasks without projectId", async () => {
+    await server.getTool("niftypm_create_personal_task")!.execute({
+      name: "My task",
+      description: "Notes",
+      due_date: "2026-08-01T00:00:00.000Z",
+    });
+
+    expect(client.v3Post).toHaveBeenCalledWith("/tasks", {
+      name: "My task",
+      description: "Notes",
+      dueAt: "2026-08-01T00:00:00.000Z",
+    });
+  });
+
+  it("niftypm_link_task sends POST /tasks/:id/connected-tasks with { ids }", async () => {
+    await server.getTool("niftypm_link_task")!.execute({
+      task_id: "t1",
+      linked_task_id: "t2",
+    });
+    expect(client.v3Post).toHaveBeenCalledWith("/tasks/t1/connected-tasks", {
+      ids: ["t2"],
+    });
+  });
+
+  it("niftypm_update_task_milestone sends PATCH /tasks/:id with { listId }", async () => {
+    await server.getTool("niftypm_update_task_milestone")!.execute({
+      task_id: "t1",
+      milestone_id: "ms1",
+    });
+    expect(client.v3Patch).toHaveBeenCalledWith("/tasks/t1", { listId: "ms1" });
+
+    await server.getTool("niftypm_update_task_milestone")!.execute({
+      task_id: "t1",
+    });
+    expect(client.v3Patch).toHaveBeenLastCalledWith("/tasks/t1", { listId: null });
+  });
+
+  it("niftypm_assign_task sends POST /tasks/:id/assignees with { ids }", async () => {
+    await server.getTool("niftypm_assign_task")!.execute({
+      task_id: "t1",
+      member_id: "m1",
+    });
+    expect(client.v3Post).toHaveBeenCalledWith("/tasks/t1/assignees", { ids: ["m1"] });
+  });
+
+  it("niftypm_unassign_task sends POST /tasks/:id/assignees/remove with { ids }", async () => {
+    await server.getTool("niftypm_unassign_task")!.execute({
+      task_id: "t1",
+      member_id: "m1",
+    });
+    expect(client.v3Post).toHaveBeenCalledWith("/tasks/t1/assignees/remove", { ids: ["m1"] });
+  });
+
+  it("niftypm_add_task_labels sends POST /tasks/:id/labels with { ids }", async () => {
+    await server.getTool("niftypm_add_task_labels")!.execute({
+      task_id: "t1",
+      label_ids: ["lb1", "lb2"],
+    });
+    expect(client.v3Post).toHaveBeenCalledWith("/tasks/t1/labels", {
+      ids: ["lb1", "lb2"],
+    });
+  });
+
+  it("niftypm_remove_task_labels sends POST /tasks/:id/labels/remove with { ids }", async () => {
+    await server.getTool("niftypm_remove_task_labels")!.execute({
+      task_id: "t1",
+      label_ids: ["lb1"],
+    });
+    expect(client.v3Post).toHaveBeenCalledWith("/tasks/t1/labels/remove", {
+      ids: ["lb1"],
+    });
+  });
+
+  it("niftypm_get_task_fields sends GET /tasks/:id?expand=customFields", async () => {
+    await server.getTool("niftypm_get_task_fields")!.execute({ task_id: "t1" });
+    expect(client.v3Get).toHaveBeenCalledWith("/tasks/t1", { expand: "customFields" });
+  });
+
+  it("niftypm_attach_task_document sends POST /tasks/:id/attach-document with { documentId }", async () => {
+    await server.getTool("niftypm_attach_task_document")!.execute({
+      task_id: "task-1",
+      document_id: "doc-1",
+    });
+    expect(client.v3Post).toHaveBeenCalledWith("/tasks/task-1/attach-document", {
+      documentId: "doc-1",
+    });
+  });
+
+  // ── Multi-call tools (Task 4.3) ────────────────────────────────────
+
+  describe("multi-call task tools", () => {
+    it("niftypm_delete_tasks deletes each task via v3Delete and stops at first 429", async () => {
+      client.v3Delete
+        .mockResolvedValueOnce({})
+        .mockResolvedValueOnce({})
+        .mockRejectedValueOnce(
+          new NiftyPMV3Error("NiftyPM API error (429): retry after 600 seconds", 429, "rate_limited", "600"),
+        );
+
+      const raw = await server.getTool("niftypm_delete_tasks")!.execute({
+        task_ids: ["t1", "t2", "t3", "t4", "t5"],
       });
-      await tool.execute(parsed);
 
-      expect(client.put).toHaveBeenLastCalledWith("/api/v1.0/tasks/task-1", {
-        dependency: "task-0",
-        milestone_id: "ms-1",
-        assignees: ["m-1", "m-2"],
-        story_points: 5,
+      expect(client.v3Delete).toHaveBeenCalledTimes(3);
+      expect(client.v3Delete).toHaveBeenNthCalledWith(1, "/tasks/t1");
+      expect(client.v3Delete).toHaveBeenNthCalledWith(2, "/tasks/t2");
+      expect(client.v3Delete).toHaveBeenNthCalledWith(3, "/tasks/t3");
+
+      const parsed = JSON.parse(raw);
+      expect(parsed.succeeded).toHaveLength(2);
+      expect(parsed.failed).toHaveLength(3);
+      expect(parsed.failed[0].error).toContain("600");
+      expect(parsed.failed[2].item).toBe("t5");
+      expect(parsed.rateLimited).toBe(true);
+    });
+
+    it("niftypm_move_task reads target status neighbours and computes fractional order", async () => {
+      client.v3ListAll.mockResolvedValueOnce([
+        { id: "a", order: 100 },
+        { id: "b", order: 200 },
+      ]);
+
+      await server.getTool("niftypm_move_task")!.execute({
+        task_id: "t1",
+        target_task_group_id: "st-2",
+        position: 1,
+      });
+
+      expect(client.v3ListAll).toHaveBeenCalledWith("/tasks", {
+        "statusId[eq]": "st-2",
+        sort: "order",
+      });
+      expect(client.v3Patch).toHaveBeenCalledWith("/tasks/t1", {
+        statusId: "st-2",
+        order: 150,
       });
     });
 
-    it("should accept a dependency ID containing '!'", () => {
-      const result = tool.parameters.safeParse({ task_id: "t1", dependency: "_Xn!113R0u" });
-      expect(result.success).toBe(true);
+    it("niftypm_move_tasks patches each task and stops on first 429", async () => {
+      client.v3Patch
+        .mockResolvedValueOnce({ id: "t1", statusId: "st-2" })
+        .mockRejectedValueOnce(
+          new NiftyPMV3Error("NiftyPM API error (429): retry after 300 seconds", 429, "rate_limited", "300"),
+        );
+
+      const raw = await server.getTool("niftypm_move_tasks")!.execute({
+        task_ids: ["t1", "t2", "t3"],
+        target_task_group_id: "st-2",
+      });
+
+      expect(client.v3Patch).toHaveBeenCalledTimes(2);
+      const parsed = JSON.parse(raw);
+      expect(parsed.succeeded).toHaveLength(1);
+      expect(parsed.failed).toHaveLength(2);
+      expect(parsed.rateLimited).toBe(true);
     });
-  });
 
-  describe("niftypm_delete_task", () => {
-    const tool = server.getTool("niftypm_delete_task")!;
+    it("niftypm_add_task_field reads existing customFields and merges before PATCH", async () => {
+      client.v3Get.mockResolvedValueOnce({
+        id: "t1",
+        customFields: [{ customFieldId: "cf-existing", value: "keep" }],
+      });
 
-    it("should call DELETE /api/v1.0/tasks/:id", async () => {
-      await tool.execute({ task_id: "task-1" });
+      await server.getTool("niftypm_add_task_field")!.execute({
+        task_id: "t1",
+        field_id: "cf-new",
+        value: 42,
+      });
 
-      expect(client.delete).toHaveBeenCalledWith("/api/v1.0/tasks/task-1");
-    });
-  });
-
-  describe("niftypm_delete_tasks", () => {
-    const tool = server.getTool("niftypm_delete_tasks")!;
-
-    it("should call DELETE /api/v1.0/tasks with body", async () => {
-      await tool.execute({ task_ids: ["task-1", "task-2"], project_id: "proj-1" });
-
-      expect(client.delete).toHaveBeenCalledWith("/api/v1.0/tasks", {
-        body: { task_ids: ["task-1", "task-2"], project_id: "proj-1" },
+      expect(client.v3Get).toHaveBeenCalledWith("/tasks/t1", { expand: "customFields" });
+      expect(client.v3Patch).toHaveBeenCalledWith("/tasks/t1", {
+        customFields: [
+          { customFieldId: "cf-existing", value: "keep" },
+          { customFieldId: "cf-new", value: "42" },
+        ],
       });
     });
 
-    it("should reject empty task_ids", () => {
-      expect(() => tool.parameters.parse({ task_ids: [] })).toThrow();
+    it("niftypm_update_task_field reads existing customFields and updates the matching entry", async () => {
+      client.v3Get.mockResolvedValueOnce({
+        id: "t1",
+        customFields: [
+          { customFieldId: "cf-1", value: "old" },
+          { customFieldId: "cf-2", value: "untouched" },
+        ],
+      });
+
+      await server.getTool("niftypm_update_task_field")!.execute({
+        task_id: "t1",
+        field_id: "cf-1",
+        value: "updated",
+      });
+
+      expect(client.v3Get).toHaveBeenCalledWith("/tasks/t1", { expand: "customFields" });
+      expect(client.v3Patch).toHaveBeenCalledWith("/tasks/t1", {
+        customFields: [
+          { customFieldId: "cf-1", value: "updated" },
+          { customFieldId: "cf-2", value: "untouched" },
+        ],
+      });
     });
   });
 
-  describe("niftypm_complete_task", () => {
-    const tool = server.getTool("niftypm_complete_task")!;
+  // ── Legacy v1.0 tool kept unchanged ─────────────────────────────────
 
-    it("should call POST /api/v1.0/tasks/:id/complete", async () => {
-      await tool.execute({ task_id: "task-1" });
-
-      expect(client.post).toHaveBeenCalledWith(
-        "/api/v1.0/tasks/task-1/complete",
-        { completed: true }
-      );
+  it("niftypm_clone_task stays on legacy POST /api/v1.0/tasks/:id/clone", async () => {
+    await server.getTool("niftypm_clone_task")!.execute({
+      task_id: "t1",
+      name: "Clone",
     });
-  });
 
-  describe("niftypm_archive_task", () => {
-    const tool = server.getTool("niftypm_archive_task")!;
-
-    it("should call POST /api/v1.0/tasks/:id/archive", async () => {
-      await tool.execute({ task_id: "task-1" });
-
-      expect(client.post).toHaveBeenCalledWith(
-        "/api/v1.0/tasks/task-1/archive",
-        { archived: true }
-      );
+    expect(client.post).toHaveBeenCalledWith("/api/v1.0/tasks/t1/clone", {
+      name: "Clone",
     });
-  });
-
-  describe("niftypm_attach_task_document", () => {
-    const tool = server.getTool("niftypm_attach_task_document")!;
-
-    it("should call PUT /api/v1.0/tasks/:id/documents (F-4 fix)", async () => {
-      await tool.execute({ task_id: "task-1", document_id: "doc-1" });
-
-      expect(client.put).toHaveBeenCalledWith(
-        "/api/v1.0/tasks/task-1/documents",
-        { document_id: "doc-1" }
-      );
-    });
+    expect(client.v3Post).not.toHaveBeenCalled();
   });
 });

@@ -23,12 +23,12 @@
 
 ## 4. Tasks to v3
 
-- [ ] 4.1 List each `niftypm_list_tasks`, `niftypm_create_task` and `niftypm_update_task` input that has no v3 field, from the v3 OpenAPI file. Write the list into the domain mapping function comment. Verify: each listed input has a test that expects an error naming it.
-- [ ] 4.2 Write failing tests in `test/tools/tasks.test.ts` and `test/tools/list-tasks-params.test.ts` for the 17 one-call task tools in the design table: method, path, camelCase body, and query names. Verify: the tests fail on the current code.
-- [ ] 4.3 Write failing tests for the multi-call task tools (`delete_tasks`, `move_task`, `move_tasks`, `add_task_field`, `update_task_field`), including the per-item result and the stop at the first `429`. Verify: the tests fail on the current code.
-- [ ] 4.4 Check in the v3 spec whether `customFields` on `PATCH /tasks/{id}` merges or replaces. Record the answer in `design.md`. Verify: `design.md` names the behaviour and the spec text that shows it.
-- [ ] 4.5 Implement the task mapping and move 22 task tools to v3. Leave `clone_task` on v1.0. Verify: `bunx vitest run test/tools/tasks.test.ts test/tools/list-tasks-params.test.ts` passes.
-- [ ] 4.6 Add the optional `cursor` and `expected_updated_at` inputs to the task list and update tools. Verify: tests for `offset` rejection and the `stale_write` message pass.
+- [x] 4.1 List each `niftypm_list_tasks`, `niftypm_create_task` and `niftypm_update_task` input that has no v3 field, from the v3 OpenAPI file. Write the list into the domain mapping function comment. Verify: each listed input has a test that expects an error naming it.
+- [x] 4.2 Write failing tests in `test/tools/tasks.test.ts` and `test/tools/list-tasks-params.test.ts` for the 17 one-call task tools in the design table: method, path, camelCase body, and query names. Verify: the tests fail on the current code.
+- [x] 4.3 Write failing tests for the multi-call task tools (`delete_tasks`, `move_task`, `move_tasks`, `add_task_field`, `update_task_field`), including the per-item result and the stop at the first `429`. Verify: the tests fail on the current code.
+- [x] 4.4 Check in the v3 spec whether `customFields` on `PATCH /tasks/{id}` merges or replaces. Record the answer in `design.md`. Verify: `design.md` names the behaviour and the spec text that shows it.
+- [x] 4.5 Implement the task mapping and move 22 task tools to v3. Leave `clone_task` on v1.0. Verify: `bunx vitest run test/tools/tasks.test.ts test/tools/list-tasks-params.test.ts` passes.
+- [x] 4.6 Add the optional `cursor` and `expected_updated_at` inputs to the task list and update tools. Verify: tests for `offset` rejection and the `stale_write` message pass.
 
 ## 5. Task groups to statuses
 
