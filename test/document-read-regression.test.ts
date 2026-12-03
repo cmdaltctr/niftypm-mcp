@@ -37,9 +37,7 @@ function configuration(mode: "api" | "oauth" = "api"): NiftyPMConfig {
     clientId: "synthetic-client",
     clientSecret: "synthetic-client-credential",
     refreshToken: "synthetic-refresh-credential",
-    teamToken: "synthetic-team-credential",
     baseUrl,
-    internalBaseUrl: "https://internal-document-regression.invalid",
     enabledTools: {
       files: false, labels: false, documents: true, milestones: false, messages: false,
       taskGroups: false, tasks: false, subTeams: false, projects: false, folders: false,
@@ -232,7 +230,6 @@ describe.each(readTools)("%s configured authentication and permission boundary",
       message: "synthetic-upstream-private-diagnostic",
       Authorization: `Bearer ${config.apiToken || config.accessToken}`,
       refreshToken: config.refreshToken,
-      teamToken: config.teamToken,
       clientSecret: config.clientSecret,
     });
     const http = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
@@ -243,7 +240,7 @@ describe.each(readTools)("%s configured authentication and permission boundary",
     expect(error instanceof Error).toBe(true);
     const diagnostic = String(error);
     const privateValues = [
-      config.apiToken, config.accessToken, config.refreshToken, config.teamToken, config.clientSecret,
+      config.apiToken, config.accessToken, config.refreshToken, config.clientSecret,
       "synthetic-upstream-private-diagnostic", "Authorization", upstreamBody,
     ].filter(Boolean);
     expect(privateValues.some((value) => diagnostic.includes(value))).toBe(false);

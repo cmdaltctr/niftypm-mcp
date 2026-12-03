@@ -62,9 +62,9 @@ describe("real LocalSync backed-up atomic writer", () => {
     const h = syncHarness();
     disk.target = h.filepath;
     disk.writes = [];
-    await h.mutate("/api/v1.0/projects/proj1", {});
+    await h.mutate("/api/v3/projects/proj1", {});
     const firstCommit = h.bytes();
-    await h.mutate("/api/v1.0/projects/proj1", {});
+    await h.mutate("/api/v3/projects/proj1", {});
     const names = backups(h.directory);
     expect.soft(names).toHaveLength(2);
     const saved = names.map((name) => readFileSync(join(h.directory, name), "utf-8"));
@@ -81,7 +81,7 @@ describe("real LocalSync backed-up atomic writer", () => {
     const h = syncHarness();
     disk.target = h.filepath;
     disk.fault = fault;
-    await h.mutate("/api/v1.0/projects/proj1", {});
+    await h.mutate("/api/v3/projects/proj1", {});
     expect.soft(disk.injected).toBe(true);
     expect.soft(h.bytes() === h.original).toBe(true);
     expect.soft(h.read().meta.last_synced).toBe("2020-01-02T03:04:05Z");
@@ -99,18 +99,18 @@ describe("real LocalSync backed-up atomic writer", () => {
     const entered = deferred();
     const release = deferred();
     h.http(async (url) => {
-      if (url.pathname !== "/api/v1.0/projects/proj1") return;
+      if (url.pathname !== "/api/v3/projects/proj1") return;
       entered.resolve();
       await release.promise;
       return { id: "proj1", name: "Queued synthetic project" };
     });
     disk.reads = [];
-    const first = h.mutate("/api/v1.0/projects/proj1", {});
+    const first = h.mutate("/api/v3/projects/proj1", {});
     await entered.promise;
     const readsAtFirstFetch = disk.reads.filter((path) => path === h.filepath).length;
-    const second = h.mutate("/api/v1.0/taskgroups/group1");
+    const second = h.mutate("/api/v3/statuses/group1");
     await nextTurn();
-    const fetchedBeforeRelease = h.getCalls().some(({ url }) => url.pathname.endsWith("/taskgroups"));
+    const fetchedBeforeRelease = h.getCalls().some(({ url }) => url.pathname.endsWith("/statuses"));
     const readsBeforeRelease = disk.reads.filter((path) => path === h.filepath).length;
     release.resolve();
     await Promise.all([first, second]);
@@ -127,7 +127,7 @@ describe("real LocalSync backed-up atomic writer", () => {
     const entered = deferred();
     const release = deferred();
     h.http(async (url) => {
-      if (url.pathname !== "/api/v1.0/projects/proj1") return;
+      if (url.pathname !== "/api/v3/projects/proj1") return;
       entered.resolve();
       await release.promise;
       return { id: "proj1", name: "Shared queue synthetic project" };
@@ -138,7 +138,7 @@ describe("real LocalSync backed-up atomic writer", () => {
     // Attach immediately so a rejected test operation cannot escape the harness.
     const settled = Promise.allSettled([first, second]);
     await nextTurn();
-    const earlyFetch = h.getCalls().some(({ url }) => url.pathname.endsWith("/taskgroups"));
+    const earlyFetch = h.getCalls().some(({ url }) => url.pathname.endsWith("/statuses"));
     release.resolve();
     await settled;
     expect.soft(earlyFetch).toBe(false);
@@ -151,10 +151,10 @@ describe("real LocalSync backed-up atomic writer", () => {
     const entered = deferred();
     const release = deferred();
     h.http(async (url) => {
-      if (url.pathname !== "/api/v1.0/tasks") return;
+      if (url.pathname !== "/api/v3/tasks") return;
       entered.resolve();
       await release.promise;
-      return { tasks: [], hasMore: true };
+      return { data: [], hasMore: true, nextCursor: "cur_stuck" };
     });
     const rejected = h.mutate();
     await entered.promise;

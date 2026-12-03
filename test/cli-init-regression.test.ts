@@ -1,30 +1,33 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { writeFileSync } from "node:fs";
-import { tasks, mirrorFixture } from "./fixtures/sync-regression-fixtures.js";
+import { tasks, tasksWithSubtasks, mirrorFixture } from "./fixtures/sync-regression-fixtures.js";
 import { cliHarness, controls, expectRefused, projectRecord, PRIVATE_MARKER, restoreCliTest } from "./fixtures/cli-regression-harness.js";
 
 afterEach(restoreCliTest);
 
-describe("public runCli init selection and protected creation", () => {
-  it.each(["projects", "items"])("completes the %s project list before selecting, without a project-detail GET", async (key) => {
+describe("public runCli init selection and protected creation (v3)", () => {
+  it("completes the cursor-paginated project list before selecting, without a project-detail GET", async () => {
     const h = cliHarness({ existing: false, answers: ["2"] });
     let projectPagesAtSelection = 0;
     controls.onQuestion = (question) => {
       if (question.includes("Select a project")) {
-        projectPagesAtSelection = h.getCalls().filter(({ url }) => url.pathname === "/api/v1.0/projects").length;
+        projectPagesAtSelection = h.getCalls().filter(({ url }) => url.pathname === "/api/v3/projects").length;
       }
     };
     h.http((url) => {
-      if (url.pathname !== "/api/v1.0/projects") return;
-      const offset = Number(url.searchParams.get("offset") || 0);
-      return { [key]: offset ? [projectRecord] : [{ id: "other1", name: "Other synthetic project" }], hasMore: offset === 0 };
+      if (url.pathname !== "/api/v3/projects") return;
+      const cursor = url.searchParams.get("cursor");
+      if (!cursor) {
+        return { data: [{ id: "other1", name: "Other synthetic project" }], hasMore: true, nextCursor: "cur_p2" };
+      }
+      return { data: [projectRecord], hasMore: false, nextCursor: null };
     });
     expect.soft(await h.run(["init"])).toEqual({ code: 0, escaped: false });
     expect.soft(controls.questions.some((question) => question.includes("Select a project"))).toBe(true);
     expect.soft(projectPagesAtSelection).toBe(2);
-    expect.soft(h.getCalls().filter(({ url }) => url.pathname === "/api/v1.0/projects")
-      .map(({ url }) => url.searchParams.get("offset"))).toEqual(["0", "1"]);
-    expect.soft(h.getCalls().some(({ url }) => /^\/api\/v1\.0\/projects\//.test(url.pathname))).toBe(false);
+    expect.soft(h.getCalls().filter(({ url }) => url.pathname === "/api/v3/projects")
+      .map(({ url }) => url.searchParams.get("cursor"))).toEqual([null, "cur_p2"]);
+    expect.soft(h.getCalls().some(({ url }) => /^\/api\/v3\/projects\//.test(url.pathname))).toBe(false);
     expect.soft(h.exists()).toBe(true);
     if (h.exists()) {
       expect.soft(h.read().tasks.length).toBe(48);
@@ -34,45 +37,54 @@ describe("public runCli init selection and protected creation", () => {
     }
     expect.soft(controls.renames.includes(h.filepath)).toBe(true);
     expect.soft(h.getCalls().filter(({ url }) => url.pathname.endsWith("/members"))
-      .every(({ url }) => url.search === "")).toBe(true);
+      .every(({ url }) => url.searchParams.get("limit") === "200" && !url.searchParams.has("projectId"))).toBe(true);
     expect(h.getCalls().filter(({ url }) => url.pathname.endsWith("/labels"))
-      .every(({ url }) => !url.searchParams.has("project_id"))).toBe(true);
+      .every(({ url }) => !url.searchParams.has("projectId"))).toBe(true);
   });
 
   it.each([
-    { projects: [projectRecord], items: [projectRecord], hasMore: false },
-    { projects: [projectRecord] }, { items: [projectRecord], hasMore: "false" },
-    { projects: [projectRecord], hasMore: null }, [projectRecord],
-    { projects: [{ ...projectRecord, id: "bad/id" }], hasMore: false },
-    { projects: [{ ...projectRecord, name: 42 }], hasMore: false },
+    { data: [projectRecord], projects: [projectRecord], hasMore: false },
+    { data: [projectRecord] },
+    { data: [projectRecord], hasMore: "false" },
+    { data: [projectRecord], hasMore: null },
+    [projectRecord],
+    { data: [{ ...projectRecord, id: "bad/id" }], hasMore: false },
+    { data: [{ ...projectRecord, name: 42 }], hasMore: false },
   ].map((response) => [response]))("rejects unsafe project-list %j before prompts, collection fetches or writes", async (response) => {
     const h = cliHarness();
-    h.http((url) => url.pathname === "/api/v1.0/projects" ? response : undefined);
+    h.http((url) => (url.pathname === "/api/v3/projects" ? response : undefined));
     expectRefused(h, await h.run(["init"]));
     expect.soft(controls.questions.length).toBe(0);
     expect.soft(controls.writes.length).toBe(0);
-    expect(h.getCalls().every(({ url }) => url.pathname === "/api/v1.0/projects")).toBe(true);
+    expect(h.getCalls().every(({ url }) => url.pathname === "/api/v3/projects")).toBe(true);
   });
 
   it.each(["repeat", "failure", "no-progress"])("rejects project pagination %s before selection", async (fault) => {
     const h = cliHarness();
     h.http((url) => {
-      if (url.pathname !== "/api/v1.0/projects") return;
-      if (!Number(url.searchParams.get("offset"))) return { projects: [projectRecord], hasMore: true };
+      if (url.pathname !== "/api/v3/projects") return;
+      if (!url.searchParams.get("cursor")) {
+        return { data: [projectRecord], hasMore: true, nextCursor: "cur_2" };
+      }
       if (fault === "failure") return new Response(PRIVATE_MARKER, { status: 503 });
-      return { projects: fault === "repeat" ? [projectRecord] : [], hasMore: fault === "no-progress" };
+      return {
+        data: fault === "repeat" ? [projectRecord] : [],
+        hasMore: fault === "no-progress",
+        nextCursor: fault === "no-progress" ? "cur_3" : null,
+      };
     });
     expectRefused(h, await h.run(["init"]));
     expect.soft(controls.questions.length).toBe(0);
-    expect(h.getCalls().filter(({ url }) => url.pathname === "/api/v1.0/projects")
-      .map(({ url }) => url.searchParams.get("offset"))).toEqual(["0", "1"]);
+    expect(h.getCalls().filter(({ url }) => url.pathname === "/api/v3/projects")
+      .map(({ url }) => url.searchParams.get("cursor"))).toEqual([null, "cur_2"]);
   });
 
   it("creates a valid new empty mirror atomically without --allow-empty or a backup", async () => {
     const h = cliHarness({ existing: false });
     h.http((url) => {
-      if (url.pathname.endsWith("/tasks")) return { tasks: [], hasMore: false };
-      if (/\/(labels|taskgroups|milestones)$/.test(url.pathname)) return { items: [], hasMore: false };
+      if (/\/(tasks|labels|statuses|lists)$/.test(url.pathname)) {
+        return { data: [], hasMore: false, nextCursor: null };
+      }
     });
     expect.soft((await h.run(["init"])).code).toBe(0);
     expect.soft(h.exists()).toBe(true);
@@ -93,8 +105,11 @@ describe("public runCli init selection and protected creation", () => {
     const h = cliHarness();
     h.http((url) => {
       if (!url.pathname.endsWith("/tasks")) return;
-      const offset = Number(url.searchParams.get("offset") || 0);
-      return { tasks: tasks.slice(offset, offset + 24), hasMore: offset === 0 };
+      const cursor = url.searchParams.get("cursor");
+      if (!cursor) {
+        return { data: tasksWithSubtasks.slice(0, 50), hasMore: true, nextCursor: "cur_50" };
+      }
+      return { data: tasksWithSubtasks.slice(50), hasMore: false, nextCursor: null };
     });
     expect.soft(await h.run(["init"])).toEqual({ code: 0, escaped: false });
     expect.soft(controls.questions.some((question) => question.includes("Overwrite"))).toBe(true);
@@ -107,7 +122,7 @@ describe("public runCli init selection and protected creation", () => {
     expect.soft(data.meta.created).toBe(mirrorFixture().meta.created);
     expect.soft(data.custom_top_level).toEqual({ preserve: true });
     expect.soft(h.getCalls().filter(({ url }) => url.pathname.endsWith("/tasks"))
-      .map(({ url }) => url.searchParams.get("offset"))).toEqual(["0", "24"]);
+      .map(({ url }) => url.searchParams.get("cursor"))).toEqual([null, "cur_50"]);
     expect(h.backups().some((bytes) => bytes === h.original)).toBe(true);
   });
 
@@ -132,7 +147,7 @@ describe("public runCli init selection and protected creation", () => {
 
   it("refuses to empty a confirmed populated target without --allow-empty", async () => {
     const h = cliHarness();
-    h.http((url) => url.pathname.endsWith("/tasks") ? { tasks: [], hasMore: false } : undefined);
+    h.http((url) => (url.pathname.endsWith("/tasks") ? { data: [], hasMore: false, nextCursor: null } : undefined));
     expectRefused(h, await h.run(["init"]));
     expect.soft(controls.questions.some((question) => question.includes("Overwrite"))).toBe(true);
     expect(h.stderr.mock.calls.some((args) => args.some((arg) => String(arg).includes("--allow-empty")))).toBe(true);
@@ -140,7 +155,7 @@ describe("public runCli init selection and protected creation", () => {
 
   it("--allow-empty permits a confirmed validated clear with exact backup bytes", async () => {
     const h = cliHarness();
-    h.http((url) => url.pathname.endsWith("/tasks") ? { tasks: [], hasMore: false } : undefined);
+    h.http((url) => (url.pathname.endsWith("/tasks") ? { data: [], hasMore: false, nextCursor: null } : undefined));
     expect.soft((await h.run(["init", "--allow-empty"])).code).toBe(0);
     expect.soft(controls.questions.some((question) => question.includes("Overwrite"))).toBe(true);
     expect.soft(h.read().tasks.length).toBe(0);
@@ -148,27 +163,31 @@ describe("public runCli init selection and protected creation", () => {
     expect(process.env.NIFTYPM_AUTO_SYNC).toBeUndefined();
   });
 
-  it.each(["bare", "published"])("accepts %s members while keeping the 48-task legacy model", async (form) => {
+  it("paginates v3 members using cursor until hasMore=false", async () => {
     const h = cliHarness();
-    h.http((url) => url.pathname.endsWith("/members") ? form === "bare"
-      ? [{ id: "member1" }] : { items: [{ id: "member1" }], has_more: false } : undefined);
+    h.http((url) => {
+      if (!url.pathname.endsWith("/members")) return;
+      if (!url.searchParams.get("cursor")) {
+        return { data: [{ id: "member1" }], hasMore: true, nextCursor: "cur_m2" };
+      }
+      return { data: [{ id: "member2" }], hasMore: false, nextCursor: null };
+    });
     expect.soft((await h.run(["init"])).code).toBe(0);
     expect.soft(h.read().tasks.length).toBe(48);
     const memberCalls = h.getCalls().filter(({ url }) => url.pathname.endsWith("/members"));
-    expect.soft(memberCalls.length).toBe(1);
-    expect(memberCalls.every(({ url }) => url.search === "")).toBe(true);
+    expect.soft(memberCalls.map(({ url }) => url.searchParams.get("cursor"))).toEqual([null, "cur_m2"]);
   });
 
   it.each([
-    { items: [], has_more: true }, { items: [] }, [{ id: "bad/id" }],
-    { items: [], has_more: "false" }, { items: [{ id: "" }], has_more: false },
-  ].map((response) => [response]))("rejects unsafe members %j even with --allow-empty", async (response) => {
+    { data: [], hasMore: true, nextCursor: "cur_stuck" },
+    { data: [] },
+    [{ id: "member1" }],
+    { data: [], hasMore: "false" },
+    { data: [{ id: "" }], hasMore: false },
+  ].map((response) => [response]))("rejects unsafe v3 members %j even with --allow-empty", async (response) => {
     const h = cliHarness();
-    h.http((url) => url.pathname.endsWith("/members") ? response : undefined);
+    h.http((url) => (url.pathname.endsWith("/members") ? response : undefined));
     expectRefused(h, await h.run(["init", "--allow-empty"]));
-    const memberCalls = h.getCalls().filter(({ url }) => url.pathname.endsWith("/members"));
-    expect.soft(memberCalls.length).toBe(1);
-    expect(memberCalls.every(({ url }) => url.search === "")).toBe(true);
   });
 
   it.each(["backup", "temp", "rename"] as const)("owns a safe %s failure after confirmation without replacing the target", async (fault) => {

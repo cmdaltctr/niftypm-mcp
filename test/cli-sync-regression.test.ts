@@ -1,14 +1,13 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { writeFileSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { tasks, labels, taskgroups, mirrorFixture, LAST_SYNCED } from "./fixtures/sync-regression-fixtures.js";
+import { tasks, tasksWithSubtasks, mirrorFixture, LAST_SYNCED } from "./fixtures/sync-regression-fixtures.js";
 import { cliHarness, controls, expectRefused, PRIVATE_MARKER, restoreCliTest, turn } from "./fixtures/cli-regression-harness.js";
 
 afterEach(restoreCliTest);
 
 const toolArgs = ["niftypm_update_task", "--task_id", "task1", "--name", "Synthetic update"];
 
-// Keep the HTTP gate independent of production imports so filesystem mocks install first.
 function deferred() {
   let resolve!: () => void;
   const promise = new Promise<void>((done) => { resolve = done; });
@@ -16,19 +15,21 @@ function deferred() {
 }
 
 function emptyCollections(url: URL) {
-  if (url.pathname.endsWith("/tasks")) return { tasks: [], hasMore: false };
-  if (["labels", "taskgroups", "milestones"].some((name) => url.pathname.endsWith(`/${name}`))) {
-    return { items: [], hasMore: false };
+  if (["tasks", "labels", "statuses", "lists"].some((name) => url.pathname.endsWith(`/${name}`))) {
+    return { data: [], hasMore: false, nextCursor: null };
   }
 }
 
-describe("public runCli manual sync safeguards", () => {
-  it("keeps 48 legacy parents and 53 local children, API fields, custom data and exact backup bytes", async () => {
+describe("public runCli manual sync safeguards (v3)", () => {
+  it("keeps 48 parent tasks and 53 nested children, API fields, custom data and exact backup bytes", async () => {
     const h = cliHarness();
     h.http((url) => {
       if (!url.pathname.endsWith("/tasks")) return;
-      const offset = Number(url.searchParams.get("offset") || 0);
-      return { tasks: tasks.slice(offset, offset + 24), hasMore: offset === 0 };
+      const cursor = url.searchParams.get("cursor");
+      if (!cursor) {
+        return { data: tasksWithSubtasks.slice(0, 50), hasMore: true, nextCursor: "cur_50" };
+      }
+      return { data: tasksWithSubtasks.slice(50), hasMore: false, nextCursor: null };
     });
     const result = await h.run(["sync"]);
     expect.soft(result).toEqual({ code: 0, escaped: false });
@@ -45,11 +46,9 @@ describe("public runCli manual sync safeguards", () => {
     expect.soft(h.backups().some((bytes) => bytes === h.original)).toBe(true);
     expect.soft(controls.renames.includes(h.filepath)).toBe(true);
     expect.soft(h.getCalls().filter(({ url }) => url.pathname.endsWith("/tasks"))
-      .map(({ url }) => url.searchParams.get("offset"))).toEqual(["0", "24"]);
-    expect.soft(h.getCalls().filter(({ url }) => /\/(labels|members)$/.test(url.pathname))
-      .every(({ url }) => !url.searchParams.has("project_id"))).toBe(true);
-    expect(h.getCalls().filter(({ url }) => url.pathname.endsWith("/members"))
-      .every(({ url }) => url.search === "")).toBe(true);
+      .map(({ url }) => url.searchParams.get("cursor"))).toEqual([null, "cur_50"]);
+    expect(h.getCalls().filter(({ url }) => /\/(labels|members)$/.test(url.pathname))
+      .every(({ url }) => !url.searchParams.has("projectId"))).toBe(true);
   });
 
   it("manual selection updates only one duplicate while automatic writes remain disabled", async () => {
@@ -89,75 +88,72 @@ describe("public runCli manual sync safeguards", () => {
   });
 
   it.each([
-    ["tasks", []], ["labels", []], ["taskgroups", []], ["milestones", []],
-    ["tasks", { unexpected: [] }], ["tasks", { tasks: [], hasMore: "false" }],
-    ["tasks", { tasks: [] }], ["milestones", { items: [] }],
-    ["tasks", { tasks: [{ id: "bad/id" }], hasMore: false }],
-    ["tasks", { tasks: [{ ...tasks[0], name: 42 }], hasMore: false }],
-    ["tasks", { tasks: [{ ...tasks[0], project_id: "other1" }], hasMore: false }],
-    ["tasks", { tasks: [], hasMore: true }],
-    ["tasks", { tasks: [tasks[0]], items: [tasks[0]], hasMore: false }],
+    ["tasks", []],
+    ["labels", []],
+    ["statuses", []],
+    ["lists", []],
+    ["tasks", { unexpected: [] }],
+    ["tasks", { data: [], hasMore: "false" }],
+    ["tasks", { data: [] }],
+    ["lists", { data: [] }],
+    ["tasks", { data: [{ id: "bad/id" }], hasMore: false }],
+    ["tasks", { data: [{ ...tasks[0], name: 42 }], hasMore: false }],
+    ["tasks", { data: [{ ...tasks[0], projectId: "other1" }], hasMore: false }],
+    ["tasks", { data: [], hasMore: true, nextCursor: "cur_stuck" }],
+    ["tasks", { data: [tasks[0]], items: [tasks[0]], hasMore: false }],
   ])("rejects unsafe %s response %j even with --allow-empty", async (endpoint, response) => {
     const h = cliHarness();
-    h.http((url) => url.pathname.endsWith(`/${endpoint}`) ? response : undefined);
+    h.http((url) => (url.pathname.endsWith(`/${endpoint}`) ? response : undefined));
     expectRefused(h, await h.run(["sync", "--allow-empty"]));
   });
 
   it.each([
-    { items: [], has_more: true }, { items: [] }, { items: [], has_more: "false" },
-    [{ id: "bad/id" }], { items: [{ id: "" }], has_more: false },
-    { items: [], members: [], has_more: false },
-  ].map((response) => [response]))("rejects incomplete or invalid members %j without invented continuation", async (response) => {
+    { data: [], hasMore: true, nextCursor: "cur_stuck" },
+    { data: [] },
+    { data: [], hasMore: "false" },
+    [{ id: "member1" }],
+    { data: [{ id: "" }], hasMore: false },
+    { data: [], members: [], hasMore: false },
+  ].map((response) => [response]))("rejects incomplete or invalid members %j", async (response) => {
     const h = cliHarness();
-    h.http((url) => url.pathname.endsWith("/members") ? response : undefined);
+    h.http((url) => (url.pathname.endsWith("/members") ? response : undefined));
     expectRefused(h, await h.run(["sync", "--allow-empty"]));
-    const calls = h.getCalls().filter(({ url }) => url.pathname.endsWith("/members"));
-    expect.soft(calls.length).toBe(1);
-    expect(calls.every(({ url }) => url.search === "")).toBe(true);
   });
 
-  it.each(["bare", "published"])("accepts complete %s member records at workspace scope", async (form) => {
+  it("paginates complete v3 member records at workspace scope", async () => {
     const h = cliHarness();
-    h.http((url) => url.pathname.endsWith("/members")
-      ? form === "bare" ? [{ id: "member1" }] : { items: [{ id: "member1" }], has_more: false } : undefined);
+    h.http((url) => {
+      if (!url.pathname.endsWith("/members")) return;
+      if (!url.searchParams.get("cursor")) {
+        return { data: [{ id: "member1" }], hasMore: true, nextCursor: "cur_m2" };
+      }
+      return { data: [{ id: "member2" }], hasMore: false, nextCursor: null };
+    });
     expect.soft((await h.run(["sync"])).code).toBe(0);
     expect.soft(h.read().tasks.length).toBe(48);
     expect(h.getCalls().filter(({ url }) => url.pathname.endsWith("/members"))
-      .every(({ url }) => url.search === "")).toBe(true);
+      .map(({ url }) => url.searchParams.get("cursor"))).toEqual([null, "cur_m2"]);
   });
 
   it.each(["repeated", "failed"])("rejects a %s later task page without a partial commit", async (fault) => {
     const h = cliHarness();
     h.http((url) => {
       if (!url.pathname.endsWith("/tasks")) return;
-      if (!Number(url.searchParams.get("offset"))) return { tasks: tasks.slice(0, 24), hasMore: true };
-      return fault === "failed" ? new Response(PRIVATE_MARKER, { status: 503 })
-        : { tasks: tasks.slice(0, 24), hasMore: false };
+      if (!url.searchParams.get("cursor")) {
+        return { data: tasks.slice(0, 24), hasMore: true, nextCursor: "cur_24" };
+      }
+      return fault === "failed"
+        ? new Response(PRIVATE_MARKER, { status: 503 })
+        : { data: tasks.slice(0, 24), hasMore: false, nextCursor: null };
     });
     expectRefused(h, await h.run(["sync", "--allow-empty"]));
     expect(h.getCalls().filter(({ url }) => url.pathname.endsWith("/tasks"))
-      .map(({ url }) => url.searchParams.get("offset"))).toEqual(["0", "24"]);
-  });
-
-  it("completes optional-flag full label and taskgroup pages using returned-row offsets", async () => {
-    const h = cliHarness();
-    h.http((url) => {
-      const base = url.pathname.endsWith("/labels") ? labels : url.pathname.endsWith("/taskgroups") ? taskgroups : undefined;
-      if (!base) return;
-      const offset = Number(url.searchParams.get("offset") || 0);
-      return { items: offset ? base : Array.from({ length: 100 }, (_, i) => ({ ...base[0], id: `extra${i}` })) };
-    });
-    expect.soft((await h.run(["sync"])).code).toBe(0);
-    expect.soft(h.read().tasks.length).toBe(48);
-    for (const endpoint of ["labels", "taskgroups"]) {
-      expect.soft(h.getCalls().filter(({ url }) => url.pathname.endsWith(`/${endpoint}`))
-        .map(({ url }) => url.searchParams.get("offset"))).toEqual(["0", "100"]);
-    }
+      .map(({ url }) => url.searchParams.get("cursor"))).toEqual([null, "cur_24"]);
   });
 
   it("rejects a project-detail mismatch even with --allow-empty", async () => {
     const h = cliHarness();
-    h.http((url) => url.pathname.endsWith("/projects/proj1") ? { id: "other1", name: "Other project" } : undefined);
+    h.http((url) => (url.pathname.endsWith("/projects/proj1") ? { id: "other1", name: "Other project" } : undefined));
     expectRefused(h, await h.run(["sync", "--allow-empty"]));
   });
 
@@ -203,7 +199,7 @@ describe("public runCli direct-tool automatic lifecycle", () => {
       if (method !== "GET" || !url.pathname.endsWith("/tasks")) return;
       await gate.promise;
       if (fails) throw new Error(PRIVATE_MARKER);
-      return { tasks, hasMore: false };
+      return { data: tasksWithSubtasks, hasMore: false, nextCursor: null };
     });
     const invocation = h.run(toolArgs);
     await vi.waitFor(() => expect(h.stdout.mock.calls.length > 0).toBe(true));

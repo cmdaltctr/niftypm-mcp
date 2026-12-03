@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { collectionResponse, mirrorFixture } from "./sync-regression-fixtures.js";
 
 export const PRIVATE_MARKER = "synthetic-private-cli-value";
-export const projectRecord = { id: "proj1", name: "Cloud synthetic project", nice_id: "SYN" };
+export const projectRecord = { id: "proj1", name: "Cloud synthetic project", niceId: "SYN" };
 export const memberRecords = [{ id: "member1", name: "Synthetic member", email: "member@example.invalid" }];
 const controls = vi.hoisted(() => ({
   answers: [] as string[], questions: [] as string[], target: "",
@@ -102,9 +102,10 @@ export function cliHarness(options: { existing?: boolean; autoSync?: string; ans
     const method = init.method || "GET";
     calls.push({ url, method });
     const overridden = await override?.(url, method);
-    const value = overridden ?? (method !== "GET" ? { id: "task1", project_id: "proj1", cloud: "ok" }
-      : url.pathname === "/api/v1.0/projects" ? { projects: [projectRecord], hasMore: false }
-      : url.pathname === "/api/v1.0/members" ? memberRecords : collectionResponse(url));
+    const value = overridden ?? (method !== "GET" ? { id: "task1", projectId: "proj1", cloud: "ok" }
+      : url.pathname === "/api/v3/projects" ? { data: [projectRecord], hasMore: false, nextCursor: null }
+      : url.pathname === "/api/v3/members" ? { data: memberRecords, hasMore: false, nextCursor: null }
+      : collectionResponse(url));
     return value instanceof Response ? value : Response.json(value);
   }));
   return {

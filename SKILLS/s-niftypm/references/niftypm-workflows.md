@@ -365,11 +365,12 @@ Use a consistent colour-coded label system across all projects. Create these lab
 ### Creating Labels
 
 ```
-niftypm_create_label(name="Critical", color="#FF0000", project_id="PROJECT_ID")
-niftypm_create_label(name="Research", color="#00AA00", project_id="PROJECT_ID")
+niftypm_list_labels(limit=200)
+niftypm_create_label(name="Critical", color="#FF0000")
+niftypm_create_label(name="Research", color="#00AA00")
 ```
 
-Labels are project-scoped. For cross-project consistency, create the same labels in each project or use the same naming convention.
+Labels are workspace-scoped on NiftyPM API v3 (do not pass `project_id` to `niftypm_create_label` or `niftypm_list_labels`, as v3 rejects it). Create them once at workspace level and reuse their returned `id` values across projects.
 
 ---
 
@@ -377,10 +378,16 @@ Labels are project-scoped. For cross-project consistency, create the same labels
 
 ### Daily Standup / Check-in Pattern
 
-1. List your tasks: `niftypm_get_personal_tasks()`
-2. Check overdue: `niftypm_list_tasks(completed=false)` and compare due dates
-3. Move in-progress tasks: `niftypm_move_task()` to appropriate status
+1. List your tasks: `niftypm_get_personal_tasks(limit=200)` (read `data[]`; follow `nextCursor` while `hasMore` is `true`)
+2. Check overdue: `niftypm_list_tasks(completed=false, limit=200)` and compare each record's `dueAt` timestamp
+3. Move in-progress tasks: `niftypm_move_task()` to appropriate status (pass `expected_updated_at` from `updatedAt` to guard against concurrent edits)
 4. Complete done tasks: `niftypm_complete_task()`
+
+### Pagination, v3 Response Keys & Optimistic Concurrency
+
+- **Cursor pagination**: Migrated list tools return `{ data, hasMore, nextCursor }`. Pass `limit` (`1`–`200`, default `50`) and set `cursor` to the previous response's `nextCursor` until `hasMore` is `false`. Do not pass a non-zero `offset` (rejected on v3).
+- **v3 response keys vs input parameters**: Keep tool input parameters in snake_case (`task_group_id`, `milestone_id`, `due_date`, `start_date`, `story_points`). Read live responses using v3 camelCase keys (`id`, `niceId`, `statusId`, `listId`, `parentTaskId`, `dependencyId`, `dueAt`, `startAt`, `completedAt`, `storyPoints`, `projectId`, `updatedAt`).
+- **Optimistic concurrency (`expected_updated_at`)**: When updating, moving, completing, or archiving a record you just read, pass `expected_updated_at=<record.updatedAt>`. If another update happened in between, v3 returns `stale_write` — re-read the record and retry with the new `updatedAt`.
 
 ### Daily Move Pattern (Kanban Flow)
 
@@ -429,4 +436,4 @@ niftypm_move_task(task_id="...", target_task_group_id="IN_PROGRESS_LIST_ID")
 | Creating duplicate portfolios | List subteams first; portfolios are shared workspace resources |
 | Tasks with no description or vague description | Always include a concise description (1-3 sentences) with links and checklists where relevant |
 | Using inconsistent label names across projects | Adopt a standard label taxonomy (see §5) and use the same names everywhere |
-| Creating labels without specifying project_id | Labels are project-scoped; always pass `project_id` when creating |
+| Passing `project_id` to label tools | Labels are workspace-scoped on v3; omit `project_id` on `niftypm_create_label` and `niftypm_list_labels` |

@@ -1,22 +1,23 @@
 /**
  * NiftyPM Users Tools
- * MCP tools for managing users in NiftyPM
+ * MCP tools for reading the authenticated team member profile via NiftyPM API v3
+ * (/api/v3/members/me).
  */
 
 import { z } from "zod";
 import type { NiftyPMClient } from "../client.js";
 
 export function registerUsersTools(server: any, client: NiftyPMClient, disabledTools: string[] = []) {
-  // Get current user
+  // Get current user (returns the authenticated team member record on v3)
   if (!disabledTools.includes("niftypm_get_current_user")) {
-  server.addTool({
-    name: "niftypm_get_current_user",
-    description: "Get the currently authenticated user profile",
-    parameters: z.object({}),
-    execute: async () => {
-      const user = await client.get("/api/v1.0/users/me");
-      return JSON.stringify(user, null, 2);
-    },
-  });
+    server.addTool({
+      name: "niftypm_get_current_user",
+      description: "Get the currently authenticated team member profile",
+      parameters: z.object({}),
+      execute: async () => {
+        const member = await client.v3Get("/members/me");
+        return JSON.stringify(member, null, 2);
+      },
+    });
   }
 }

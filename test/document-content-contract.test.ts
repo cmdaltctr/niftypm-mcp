@@ -1,4 +1,4 @@
-/** Lock document content inputs to the published NiftyPM OpenAPI contract. */
+/** Lock document content inputs to the published NiftyPM OpenAPI contracts (v3 Markdown + legacy v1.0 personal docs). */
 
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -6,59 +6,152 @@ import { z } from "zod";
 import { registerDocumentsTools } from "../src/tools/documents.js";
 import { createMockClient, createMockServer } from "./helpers.js";
 
-const api = JSON.parse(
+const apiSchemas = JSON.parse(
   readFileSync(new URL("./fixtures/nifty-document-content-schemas.json", import.meta.url), "utf8"),
 ) as { requests: Record<string, { content: { type: string } }> };
 
-const cases = [
-  { name: "niftypm_create_document", method: "post", path: "/api/v1.0/docs",
-    input: { name: "Report", project_id: "project-1" }, endpoint: "/api/v1.0/docs" },
-  { name: "niftypm_create_personal_document", method: "post", path: "/api/v1.0/docs/personal",
-    input: { title: "Report" }, endpoint: "/api/v1.0/docs/personal" },
-  { name: "niftypm_update_document", method: "put", path: "/api/v1.0/docs/{document_id}",
-    input: { document_id: "doc-1", title: "Report" }, endpoint: "/api/v1.0/docs/doc-1" },
-] as const;
+const markdownContent = "# Report\n\n- **Aggregate results** (1,123 pages)\n";
 
-const content = {
-  blocks: [{ text: "Aggregate results", attributes: { bold: true } }],
-  metadata: { pages: 1123, approved: true, optional: null },
-};
-
-for (const scenario of cases) {
-  describe(`${scenario.name} content contract`, () => {
+describe("v3 Markdown document content contracts", () => {
+  describe("niftypm_create_document content contract", () => {
     const server = createMockServer();
     const client = createMockClient();
-    registerDocumentsTools(server, client as unknown as Parameters<typeof registerDocumentsTools>[1], []);
-    const tool = server.getTool(scenario.name)!;
+    registerDocumentsTools(
+      server,
+      client as unknown as Parameters<typeof registerDocumentsTools>[1],
+      [],
+    );
+    const tool = server.getTool("niftypm_create_document")!;
 
-    it("advertises the same object type as the upstream API schema", () => {
-      const upstreamContent = api.requests[`${scenario.method.toUpperCase()} ${scenario.path}`].content;
+    it("advertises the same string type as v3 POST /documents", () => {
+      const upstreamContent = apiSchemas.requests["POST /api/v3/documents"].content;
       const advertised = z.toJSONSchema(tool.parameters);
-      expect(upstreamContent.type).toBe("object");
+      expect(upstreamContent.type).toBe("string");
       expect(advertised.properties?.content?.type).toBe(upstreamContent.type);
     });
 
-    it("validates structured content and forwards it without conversion", async () => {
-      const parsed = tool.parameters.parse({ ...scenario.input, content });
+    it("validates Markdown content and forwards it via v3Post /documents", async () => {
+      const parsed = tool.parameters.parse({
+        name: "Report",
+        project_id: "project-1",
+        content: markdownContent,
+      });
       await tool.execute(parsed);
-      const body = { ...scenario.input, content } as Record<string, unknown>;
-      delete body.document_id;
-      if (scenario.method === "post") {
-        expect(client.post).toHaveBeenLastCalledWith(scenario.endpoint, body);
-      } else {
-        expect(client.put).toHaveBeenLastCalledWith(scenario.endpoint, body);
-      }
+      expect(client.v3Post).toHaveBeenLastCalledWith("/documents", {
+        name: "Report",
+        projectId: "project-1",
+        content: markdownContent,
+      });
     });
 
     it("keeps omitted optional content out of the request", async () => {
-      const parsed = tool.parameters.parse(scenario.input);
+      const parsed = tool.parameters.parse({ name: "Report", project_id: "project-1" });
       await tool.execute(parsed);
-      const calls = scenario.method === "post" ? client.post.mock.calls : client.put.mock.calls;
-      expect(calls.at(-1)![1]).not.toHaveProperty("content");
+      expect(client.v3Post.mock.calls.at(-1)![1]).not.toHaveProperty("content");
     });
 
-    it.each(["plain Markdown", [], null, 42, true])("rejects non-object content %j", (invalid) => {
-      expect(tool.parameters.safeParse({ ...scenario.input, content: invalid }).success).toBe(false);
+    it.each([{ blocks: [] }, [], null, 42, true])(
+      "rejects non-string content %j",
+      (invalid) => {
+        expect(
+          tool.parameters.safeParse({
+            name: "Report",
+            project_id: "project-1",
+            content: invalid,
+          }).success,
+        ).toBe(false);
+      },
+    );
+  });
+
+  describe("niftypm_update_document content contract", () => {
+    const server = createMockServer();
+    const client = createMockClient();
+    registerDocumentsTools(
+      server,
+      client as unknown as Parameters<typeof registerDocumentsTools>[1],
+      [],
+    );
+    const tool = server.getTool("niftypm_update_document")!;
+
+    it("advertises the same string type as v3 POST /documents/{id}/append", () => {
+      const upstreamContent = apiSchemas.requests["POST /api/v3/documents/{id}/append"].content;
+      const advertised = z.toJSONSchema(tool.parameters);
+      expect(upstreamContent.type).toBe("string");
+      expect(advertised.properties?.content?.type).toBe(upstreamContent.type);
+    });
+
+    it("validates Markdown content and forwards it via v3Post /documents/:id/append", async () => {
+      const parsed = tool.parameters.parse({
+        document_id: "doc-1",
+        content: markdownContent,
+      });
+      await tool.execute(parsed);
+      expect(client.v3Post).toHaveBeenLastCalledWith("/documents/doc-1/append", {
+        content: markdownContent,
+      });
+    });
+
+    it("keeps omitted optional content out of metadata-only PATCH requests", async () => {
+      const parsed = tool.parameters.parse({ document_id: "doc-1", title: "Report" });
+      await tool.execute(parsed);
+      expect(client.v3Patch).toHaveBeenLastCalledWith("/documents/doc-1", { name: "Report" });
+      expect(client.v3Patch.mock.calls.at(-1)![1]).not.toHaveProperty("content");
+    });
+
+    it.each([{ blocks: [] }, [], null, 42, true])(
+      "rejects non-string content %j",
+      (invalid) => {
+        expect(
+          tool.parameters.safeParse({ document_id: "doc-1", content: invalid }).success,
+        ).toBe(false);
+      },
+    );
+  });
+});
+
+describe("niftypm_create_personal_document content contract (legacy v1.0)", () => {
+  const server = createMockServer();
+  const client = createMockClient();
+  registerDocumentsTools(
+    server,
+    client as unknown as Parameters<typeof registerDocumentsTools>[1],
+    [],
+  );
+  const tool = server.getTool("niftypm_create_personal_document")!;
+  const content = {
+    blocks: [{ text: "Aggregate results", attributes: { bold: true } }],
+    metadata: { pages: 1123, approved: true, optional: null },
+  };
+
+  it("advertises the same object type as the upstream v1.0 API schema", () => {
+    const upstreamContent = apiSchemas.requests["POST /api/v1.0/docs/personal"].content;
+    const advertised = z.toJSONSchema(tool.parameters);
+    expect(upstreamContent.type).toBe("object");
+    expect(advertised.properties?.content?.type).toBe(upstreamContent.type);
+  });
+
+  it("validates structured content and forwards it without conversion", async () => {
+    const parsed = tool.parameters.parse({ title: "Report", content });
+    await tool.execute(parsed);
+    expect(client.post).toHaveBeenLastCalledWith("/api/v1.0/docs/personal", {
+      title: "Report",
+      content,
     });
   });
-}
+
+  it("keeps omitted optional content out of the request", async () => {
+    const parsed = tool.parameters.parse({ title: "Report" });
+    await tool.execute(parsed);
+    expect(client.post.mock.calls.at(-1)![1]).not.toHaveProperty("content");
+  });
+
+  it.each(["plain Markdown", [], null, 42, true])(
+    "rejects non-object content %j",
+    (invalid) => {
+      expect(
+        tool.parameters.safeParse({ title: "Report", content: invalid }).success,
+      ).toBe(false);
+    },
+  );
+});

@@ -26,9 +26,7 @@ export interface NiftyPMConfig {
   clientSecret: string;
   accessToken: string;
   refreshToken: string;
-  teamToken: string;
   baseUrl: string;
-  internalBaseUrl: string;
   enabledTools: {
     files: boolean;
     labels: boolean;
@@ -146,10 +144,6 @@ export function loadConfig(): NiftyPMConfig {
   const clientSecret = loadCredential("NIFTYPM_CLIENT_SECRET", "client_secret");
   const accessToken = loadCredential("NIFTYPM_ACCESS_TOKEN", "access_token");
   const refreshToken = loadCredential("NIFTYPM_REFRESH_TOKEN", "refresh_token");
-  // Team token for the internal API (api.niftypm.com). Required for
-  // checklist write operations. Obtained from the nifty_auth cookie's
-  // teamToken field — see README "Checklist Setup" for extraction steps.
-  const teamToken = loadCredential("NIFTYPM_TEAM_TOKEN", "team_token");
 
   return {
     apiToken,
@@ -157,9 +151,7 @@ export function loadConfig(): NiftyPMConfig {
     clientSecret,
     accessToken,
     refreshToken,
-    teamToken,
     baseUrl: "https://openapi.niftypm.com",
-    internalBaseUrl: "https://api.niftypm.com",
     enabledTools: {
       files: process.env.ENABLE_FILES !== "false",
       labels: process.env.ENABLE_LABELS !== "false",

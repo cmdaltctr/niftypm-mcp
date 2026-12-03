@@ -110,10 +110,10 @@ Array of milestone objects:
 **Guidelines**:
 - At least 2-3 milestones — never one
 - Each milestone represents a distinct workstream or timebox
-- M0: Project Overview (container, `is_list: true`)
+- M0: Project Overview (flat list container: pass `is_list: true` on create; v3 responses mark it `isMilestone: false`)
 - M1-Mn: Real workstreams with dates. Set both `start` and `due`: the Roadmap shows a milestone only when both are set
 - After project creation, ALWAYS reconcile default "Untitled List" milestone
-- Use `niftypm_list_milestones(project_id, is_list="true")` for discovery
+- Use `niftypm_list_milestones(project_id)` for discovery (v3 returns both milestones with `isMilestone: true` and flat lists with `isMilestone: false` in `data[]`; pass `is_list="true"` to filter flat lists only)
 
 ### `tasks`
 
@@ -158,14 +158,14 @@ Array of task objects. This is the core record:
 
 ### Phase 1: Create (MCP calls from JSON)
 
-1. **Labels first**: For each label in `labels[]`, call `niftypm_create_label`. Store returned `id` in the JSON.
+1. **Labels first**: For each label in `labels[]`, call `niftypm_create_label(name, color)` (workspace-scoped on v3; do not pass `project_id`). Store returned `id` in the JSON.
 2. **Task lists**: For each list in `task_lists[]`, reconcile defaults first (list existing → rename/delete), then create. Store `id`.
 3. **Milestones**: Reconcile defaults (especially "Untitled List"), create new ones with `niftypm_create_milestone(name, project_id, start_date=start, end_date=due, description)`, store `id`.
 4. **Tasks**: For each task in `tasks[]`:
    - Resolve label names → IDs from the `labels[]` section
    - Resolve task_list name → ID
    - Resolve milestone name → ID
-   - Call `niftypm_create_task(task_group_id, name, description, labels, story_points, due_date, milestone_id)`
+   - Call `niftypm_create_task(task_group_id, name, description, labels, story_points, due_date, milestone_id)` and write returned `id` (to `id`) and `niceId` (to `nice_id`) back into the JSON
 
 ### Phase 2: Enrich (MCP calls from JSON)
 
@@ -175,9 +175,9 @@ Array of task objects. This is the core record:
 
 ### Phase 3: Verify
 
-1. For each task, call `niftypm_get_task` to confirm: `total_subtasks`, `labels`, `story_points`, `milestone`, `dependency`.
-2. Call `niftypm_list_milestones(project_id, is_list="true")` to confirm distribution.
-3. Call `niftypm_list_taskgroups(project_id)` to confirm list organisation.
+1. For each task, call `niftypm_get_task` to confirm v3 response fields: `statusId`, `listId`, `storyPoints`, `dueAt`, `startAt`, `dependencyId`, and `niceId`.
+2. Call `niftypm_list_tasks(project_id, limit=200)` and check `data[]` (paginating with `cursor=nextCursor` while `hasMore` is `true`) to confirm subtasks have `parentTaskId` set to their parent's `id`.
+3. Call `niftypm_list_milestones(project_id, limit=200)` and `niftypm_list_taskgroups(project_id, limit=200)` to confirm list organisation in `data[]`.
 
 ---
 
