@@ -56,7 +56,7 @@ niftypm_list_milestones(project_id="...") → discover auto-created defaults (in
 //   c) Create only the additional ones you still need
 ```
 
-**CRITICAL:** The `niftypm_list_milestones` tool accepts an optional `is_list` parameter. Default milestones often have `is_list: true`. If your initial `list_milestones` call returns `[]` despite you knowing a milestone exists, try again with `is_list="true"`. This is a known NiftyPM API behaviour — list-type milestones are filtered unless you explicitly request them.
+**CRITICAL:** `niftypm_list_milestones(project_id="...")` returns a v3 paginated envelope `{ data, hasMore, nextCursor }`. Calling it without `is_list` returns both date-spanning milestones (`isMilestone: true`) and flat lists (`isMilestone: false`, including default "Untitled List" items). Pass `is_list="true"` to filter flat lists only, or `is_list="false"` to filter date-spanning milestones only.
 
 ### Rule 0b: Check for Templates
 Before creating a project from scratch, list available templates — NiftyPM workspaces often ship with reusable templates that pre-populate task lists and structure:
@@ -76,14 +76,15 @@ Task creation is NOT a single `create_task` call. It is a **three-phase pipeline
 
 **Phase 0 — Label Taxonomy (before any tasks):**
 ```
-niftypm_create_label(name="Critical", color="#FF0000", project_id="...")   // keep IDs!
-niftypm_create_label(name="Research", color="#00AA00", project_id="...")
-niftypm_create_label(name="Writing", color="#FF69B4", project_id="...")
-niftypm_create_label(name="Feature", color="#00CED1", project_id="...")
-niftypm_create_label(name="Bug", color="#DC143C", project_id="...")
-// ... create all labels the project needs BEFORE any task references them
+niftypm_list_labels(limit=200)                   // check existing workspace labels in data[]
+niftypm_create_label(name="Critical", color="#FF0000")   // keep returned id!
+niftypm_create_label(name="Research", color="#00AA00")
+niftypm_create_label(name="Writing", color="#FF69B4")
+niftypm_create_label(name="Feature", color="#00CED1")
+niftypm_create_label(name="Bug", color="#DC143C")
+// ... create any missing labels the project needs BEFORE any task references them
 ```
-**Labels are project-scoped IDs, not names.** `create_task(labels=["research"])` WILL FAIL — you MUST pass the label IDs returned by `create_label`. Store the returned IDs in your working memory for Phase 1.
+**Labels are workspace-scoped IDs, not names (on v3, `project_id` is rejected on `niftypm_create_label` and `niftypm_list_labels`).** `create_task(labels=["research"])` WILL FAIL — you MUST pass the label IDs returned by `create_label` or `list_labels`. Store the returned IDs in your working memory for Phase 1.
 
 **Phase 1 — Bulk Task Creation (with inline enrichment):**
 ```
@@ -111,8 +112,8 @@ niftypm_update_task(task_id="TASK_B", dependency="TASK_A")   // B depends on A
 niftypm_create_task(name="Sub-step 1", task_group_id="SAME_LIST", task_id="PARENT_TASK_ID")
 niftypm_create_task(name="Sub-step 2", task_group_id="SAME_LIST", task_id="PARENT_TASK_ID")
 
-// Verify every task:
-niftypm_get_task(task_id="...") → confirm labels, dates, points, subtasks, dependency
+// Verify every task (v3 response fields are camelCase):
+niftypm_get_task(task_id="...") → confirm statusId, listId, dueAt, startAt, storyPoints, dependencyId
 ```
 **NEVER use `niftypm_link_task` for dependencies.** `link_task` creates informational cross-references only. TRUE blocking dependencies require `niftypm_update_task(dependency="PREDECESSOR_ID")`.
 
@@ -197,28 +198,28 @@ Every task MUST have: `name`, `task_list`, `milestone`, `description`, `story_po
 
 **Step 5 — Execute the four-phase pipeline**, reading values from the JSON:
 ```
-// Phase 0 — Labels
+// Phase 0 — Labels (workspace-scoped on v3)
 for each label in plan.labels:
-    id = niftypm_create_label(name, color, project_id)
-    → write id back into plan.labels[].id
+    resp = niftypm_create_label(name, color)
+    → write resp.id back into plan.labels[].id
 
-// Phase 1 — Reconcile + create
-niftypm_list_taskgroups(project_id)  // reconcile defaults (Rule 0a)
-niftypm_list_milestones(project_id, is_list="true")
-for each list in plan.task_lists:    id = niftypm_create_taskgroup(...)  → write back
-for each ms in plan.milestones:      id = niftypm_create_milestone(name, project_id, start_date=ms.start, end_date=ms.due, description)  → write back
+// Phase 1 — Reconcile + create (v3 list tools return { data, hasMore, nextCursor })
+niftypm_list_taskgroups(project_id)  // reconcile defaults in data[] (Rule 0a)
+niftypm_list_milestones(project_id)  // returns both milestones (isMilestone: true) and flat lists (isMilestone: false)
+for each list in plan.task_lists:    resp = niftypm_create_taskgroup(...)  → write resp.id back
+for each ms in plan.milestones:      resp = niftypm_create_milestone(name, project_id, start_date=ms.start, end_date=ms.due, description)  → write resp.id back
 for each task in plan.tasks:
     resolve label names → IDs, task_list name → ID, milestone name → ID
-    id = niftypm_create_task(name, task_group_id, description, labels, story_points, due_date, milestone_id)
-    → write task.id + task.nice_id back into the JSON
+    resp = niftypm_create_task(name, task_group_id, description, labels, story_points, due_date, milestone_id)
+    → write resp.id (as id) + resp.niceId (as nice_id) back into the JSON
 
 // Phase 2 — Enrich
 for each task with subtasks[]:  niftypm_create_task(name, task_group_id, task_id=PARENT)
 for each task with dependency:  niftypm_update_task(task_id, dependency=PREDECESSOR_ID)
 niftypm_tie_milestone_tasks(milestone_id, task_ids=[...])
 
-// Phase 3 — Verify
-for each task:  niftypm_get_task(task_id) → confirm labels, dates, points, subtasks, dependency
+// Phase 3 — Verify (v3 responses use camelCase keys)
+for each task:  niftypm_get_task(task_id) → confirm statusId, listId, dueAt, startAt, storyPoints, dependencyId
 ```
 
 **Step 6 — Final write-back**: Save the JSON with all populated `id`/`nice_id` fields and update `meta.niftypm_project_id` + `meta.last_updated`. The JSON is now the audit trail and source of truth for future updates.
@@ -238,9 +239,9 @@ See [references/reverse-sync-workflow.md](references/reverse-sync-workflow.md) f
 ### Create a project from scratch (most common flow):
 
 ```json
-// === PHASE 0: Labels (create before any tasks) ===
-niftypm_create_label(name="Critical", color="#FF0000", project_id="PROJECT_ID")
-niftypm_create_label(name="Research", color="#00AA00", project_id="PROJECT_ID")
+// === PHASE 0: Labels (create before any tasks; workspace-scoped on v3) ===
+niftypm_create_label(name="Critical", color="#FF0000")
+niftypm_create_label(name="Research", color="#00AA00")
 // ... store returned label IDs ...
 
 // === PHASE 1: Project setup + tasks ===
@@ -286,8 +287,8 @@ niftypm_update_task(task_id="TASK_B", dependency="TASK_A")
 // 7. Tie tasks to milestone
 niftypm_tie_milestone_tasks(milestone_id="MILESTONE_ID", task_ids=["TASK_ID1", "TASK_ID2"])
 
-// 8. Verify everything
-niftypm_get_task(task_id="...") → confirm labels, dates, points, subtasks, dependency
+// 8. Verify everything (v3 task response uses camelCase fields)
+niftypm_get_task(task_id="...") → confirm statusId, listId, dueAt, startAt, storyPoints, dependencyId
 ```
 
 ### Task lifecycle:
@@ -295,7 +296,7 @@ niftypm_get_task(task_id="...") → confirm labels, dates, points, subtasks, dep
 list exists? → create list if needed → create task (always with task_group_id) → assign → add labels → set due date → set dependency → complete/archive
 ```
 
-**⚠️ A task without a `task_group_id` becomes uncategorised/orphaned. Always verify the task immediately with `niftypm_get_task(task_id="...")` to confirm it has a `task_group` field set.**
+**⚠️ A task without a `task_group_id` becomes uncategorised/orphaned. Always verify the task immediately with `niftypm_get_task(task_id="...")` to confirm it has a `statusId` field set.**
 
 ### Task & Subtask Descriptions (NON-NEGOTIABLE)
 
@@ -316,12 +317,12 @@ NiftyPM offers three ways to represent sub-items. You MUST prefer them in this e
 
 **RULES:**
 1. If a sub-step represents work someone might search for, assign, or track separately → **NATIVE SUBTASK.**
-2. If sub-steps are just clarification within a single doer's workflow → use **native checklists** via `niftypm_create_checklist` + `niftypm_create_checklist_items` (requires team token — see [Checklist Tools & Team Token Setup](#checklist-tools--team-token-setup) below).
+2. If sub-steps are just clarification within a single doer's workflow → use **native checklists** via `niftypm_create_checklist` + `niftypm_create_checklist_items` (see [Checklist Tools](#checklist-tools) below).
 3. **NEVER use `- [ ]` in descriptions as a substitute for real subtasks.** The skill that created AIE-20 embedded 4 real work items as markdown text — those should have been `niftypm_create_task(task_id="AIE-20_ID")` calls.
 
-**Retrieving subtasks:** `niftypm_list_tasks` now accepts `include_subtasks: "true"` and `task_id` (the parent task's internal ID). Use both together to fetch a task with all its subtasks in a single call:
+**Retrieving subtasks:** On NiftyPM API v3, `niftypm_list_tasks` always returns subtasks alongside parent tasks inside `data[]`, with `parentTaskId` set to the parent task's `id`. Do not pass `include_subtasks` (deprecated and rejected on v3). Fetch the project's tasks with cursor pagination (`limit` up to `200`, `cursor` from `nextCursor`) and match rows where `parentTaskId == "<PARENT_ID>"`:
 ```
-niftypm_list_tasks(task_id="n4kd7Mzub2", include_subtasks="true")
+niftypm_list_tasks(project_id="PROJECT_ID", limit=200)
 ```
 
 ```markdown
@@ -339,64 +340,24 @@ description: "Tasks:\n- [ ] Verify ONNX export\n- [ ] A/B test..."
 
 ---
 
-## CHECKLIST TOOLS & TEAM TOKEN SETUP
+## CHECKLIST TOOLS
 
-Checklist tools (`niftypm_create_checklist`, `niftypm_create_checklist_items`, `niftypm_update_checklist_item`, `niftypm_toggle_checklist_item`, `niftypm_delete_checklist_item`, etc.) use NiftyPM's **internal API** (`api.niftypm.com`), which is separate from the public OpenAPI at `openapi.niftypm.com`. This internal API requires a **team token** for write operations — the OAuth access token used by all other tools returns 401 on checklist mutations.
+Checklist tools use the public **NiftyPM API v3** (`/api/v3/checklists` and `/api/v3/checklist-items`) with the standard API / OAuth access token. No separate browser cookie or team token is required (the legacy `api.niftypm.com` internal API and `NIFTYPM_TEAM_TOKEN` / `.secrets/team_token` setup are removed in v3).
 
-### When the team token is missing
-
-- Checklist **reads** (`niftypm_get_checklist`) work with the OAuth token alone.
-- Checklist **writes** (create/update/delete) return `401 Unauthorized`.
-- A warning prints at server startup if `NIFTYPM_TEAM_TOKEN` is not set.
-
-### How to obtain the team token
-
-**The user must extract it from their browser once.** There is no API endpoint to exchange the OAuth token for a team token.
-
-1. Log into the NiftyPM workspace in a browser.
-2. Open DevTools Console (F12 → Console tab).
-3. Run this one-liner:
-   ```javascript
-   JSON.parse(decodeURIComponent(document.cookie.match(/nifty_auth=([^;]+)/)[1])).teamToken
-   ```
-4. Copy the output (a long JWT string).
-
-### Where to store it (two methods)
-
-**Method 1 — `.secrets/` file** (recommended for local/OpenCode setups):
-```bash
-echo "PASTE_TOKEN_HERE" > .secrets/team_token
-```
-
-**Method 2 — `.env` or environment variable:**
-```bash
-# In .env:
-NIFTYPM_TEAM_TOKEN=PASTE_TOKEN_HERE
-
-# Or export inline:
-export NIFTYPM_TEAM_TOKEN=PASTE_TOKEN_HERE
-```
-
-The MCP server reads from `.secrets/team_token` first (via the same credential-loading pattern as the other secrets), falling back to the `NIFTYPM_TEAM_TOKEN` env var.
-
-### Token expiry
-
-The team token has a long expiry (months — it's the same cookie that keeps you logged into the web app). If checklist operations start returning 401, repeat the extraction above.
+Make sure your API token has checklist read and write scopes (`checklists:read`, `checklists:write`, `checklist-items:read`, `checklist-items:write`). If a write returns `403`, issue a token with those scopes.
 
 ### Checklist tool reference
 
-| Tool | Endpoint | Notes |
-|------|----------|-------|
-| `niftypm_create_checklist` | `POST /checklists` | Body: `{task_id, name}` |
-| `niftypm_get_checklist` | `GET /checklists/{id}` | Returns checklist with `items[]` |
-| `niftypm_update_checklist` | `PUT /checklists/{id}` | Rename |
-| `niftypm_delete_checklist` | `DELETE /checklists/{id}` | Deletes checklist + all items |
-| `niftypm_create_checklist_items` | `POST /checklists/{id}` | **Body is an ARRAY** `[{name}]` — tool handles this automatically from `names` param |
-| `niftypm_update_checklist_item` | `PUT /checklists/{cid}/{iid}` | Rename item |
-| `niftypm_toggle_checklist_item` | `PUT /checklists/{cid}/{iid}` | `{completed: true/false}` |
-| `niftypm_delete_checklist_item` | `DELETE /checklists/{cid}/{iid}` | Delete single item |
-
-Full API reference: `docs/api/checklist-api-discovery.md` and `docs/api/checklist-endpoints.json`.
+| Tool | v3 Endpoint | Notes |
+|------|-------------|-------|
+| `niftypm_create_checklist` | `POST /api/v3/checklists` | Maps `task_id` → `taskId`; returns camelCase record (`id`, `name`, `order`, `taskId`, `updatedAt`) |
+| `niftypm_get_checklist` | `GET /api/v3/checklists/{id}` + `GET /api/v3/checklist-items?checklistId[eq]` | Returns checklist record with `items[]` (`id`, `name`, `completed`, `order`, `checklistId`) |
+| `niftypm_update_checklist` | `PATCH /api/v3/checklists/{id}` | Rename; optional `expected_updated_at` |
+| `niftypm_delete_checklist` | `DELETE /api/v3/checklists/{id}` | Deletes checklist and all its items |
+| `niftypm_create_checklist_items` | `POST /api/v3/checklist-items` (one per item) | Sends one request per entry in `names[]` with `checklistId`; returns per-item outcomes and stops at first `429` |
+| `niftypm_update_checklist_item` | `PATCH /api/v3/checklist-items/{item_id}` | Rename item; optional `expected_updated_at` (`checklist_id` kept for caller compatibility) |
+| `niftypm_toggle_checklist_item` | `PATCH /api/v3/checklist-items/{item_id}` | Updates `{ completed }`; optional `expected_updated_at` |
+| `niftypm_delete_checklist_item` | `DELETE /api/v3/checklist-items/{item_id}` | Delete single item |
 
 ---
 

@@ -1,7 +1,12 @@
 ## MODIFIED Requirements
 
 ### Requirement: Mutation interception
-The `NiftyPMClient` SHALL support an optional `onMutation` callback that is invoked after every successful POST, PUT, PATCH, or DELETE request. The callback SHALL receive the HTTP method, endpoint URL, request body, and response body. GET requests SHALL NOT trigger the callback. The callback SHALL be invoked asynchronously and SHALL NOT block the tool response or throw errors into the calling context.
+The `NiftyPMClient` SHALL support an optional `onMutation` callback that is invoked after every successful POST, PUT, PATCH, or DELETE request. The callback SHALL receive the HTTP method, endpoint URL, request body, and response body. GET requests SHALL NOT trigger the callback. The client SHALL NOT await the callback's promise, block the tool response, or throw callback errors into the calling context.
+
+#### Scenario: Callback timing
+- **WHEN** a mutation succeeds
+- **THEN** the client calls `onMutation` before the request returns
+- **AND** the callback returns quickly and does slow work in a returned promise that the client does not await
 
 #### Scenario: Mutation triggers callback
 - **WHEN** a `PATCH /api/v3/tasks/abc123` request succeeds
@@ -28,9 +33,9 @@ After a mutation, the system SHALL determine the affected entity type from the e
 - **AND** the system keeps tasks with no `parentTaskId` as top-level tasks, as the legacy mirror did
 - **AND** the system updates the `tasks` section in the local JSON
 
-#### Scenario: List mutation refetches milestones and lists in one collection
+#### Scenario: Milestone mutation refetches both milestone types
 - **WHEN** a mutation hits `/api/v3/lists` or `/api/v3/lists/{id}`
-- **THEN** the system refetches lists via `GET /api/v3/lists?projectId=X`, which returns both milestones (`isMilestone` true) and plain lists
+- **THEN** the system refetches lists via `GET /api/v3/lists?projectId=X`, which returns both milestones (`isMilestone` true) and plain lists in one collection
 - **AND** the system updates the `milestones` section
 
 #### Scenario: Status mutation refetches task lists

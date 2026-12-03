@@ -72,13 +72,13 @@
 
 ## 12. Legacy tools, configuration, docs and specs
 
-- [ ] 12.1 Add "Uses the legacy v1.0 API, which stops on 1 September 2027." to the description of each of the 23 tools without a v3 counterpart. Verify: a test counts 23 tools with that sentence.
-- [ ] 12.2 Add a contract test that lists every `/api/v1.0` and `/api/v2.0` path in `src/` and compares it with the 23-tool legacy list. Verify: the test passes, and it fails if one migrated tool calls v1.0 again.
-- [ ] 12.3 Write ADR-002 "Migrate to NiftyPM API v3" in `docs/adr/`. Verify: the ADR lists Decisions 1 to 10 and the evidence URLs.
-- [ ] 12.4 Update `README.md`, `docs/guides/api-coverage.md`, `docs/guides/configuration.md`, `docs/guides/migration.md` and `docs/guides/tools.md` for v3, cursor paging, the response shape and the team-token removal. Verify: `grep -rn "team_token\|api/v1.0" README.md docs/guides` shows only the legacy-tool notes.
-- [ ] 12.5 Update the `SKILLS/` folder where it reads snake_case response keys from migrated tools. Verify: `grep -rn` for each renamed key in `SKILLS/` returns no stale reads.
-- [ ] 12.6 Add MODIFIED deltas for the `niftypm-mcp-remaining-tools` requirements whose paths change. Verify: `openspec validate migrate-to-niftypm-api-v3 --strict` passes.
-- [ ] 12.7 Fix the baseline specs `checklist-tools`, `local-sync` and `cli-interface`: replace the delta header `## ADDED Requirements` with a `# <name> Specification` title, a `## Purpose` section and `## Requirements`. Verify: `openspec validate migrate-to-niftypm-api-v3 --strict` prints no "Archive would refuse this delta" notes.
+- [x] 12.1 Add "Uses the legacy v1.0 API, which stops on 1 September 2027." to the description of each of the 23 tools without a v3 counterpart. Verify: a test counts 23 tools with that sentence.
+- [x] 12.2 Add a contract test that lists every `/api/v1.0` and `/api/v2.0` path in `src/` and compares it with the 23-tool legacy list. Verify: the test passes, and it fails if one migrated tool calls v1.0 again.
+- [x] 12.3 Write ADR-002 "Migrate to NiftyPM API v3" in `docs/adr/`. Verify: the ADR lists Decisions 1 to 10 and the evidence URLs.
+- [x] 12.4 Update `README.md`, `docs/guides/api-coverage.md`, `docs/guides/configuration.md`, `docs/guides/migration.md` and `docs/guides/tools.md` for v3, cursor paging, the response shape and the team-token removal. Verify: `grep -rn "team_token\|api/v1.0" README.md docs/guides` shows only the legacy-tool notes.
+- [x] 12.5 Update the `SKILLS/` folder where it reads snake_case response keys from migrated tools. Verify: `grep -rn` for each renamed key in `SKILLS/` returns no stale reads.
+- [x] 12.6 Add MODIFIED deltas for the `niftypm-mcp-remaining-tools` requirements whose paths change. Verify: `openspec validate migrate-to-niftypm-api-v3 --strict` passes.
+- [x] 12.7 Fix the baseline specs `checklist-tools`, `local-sync` and `cli-interface`: replace the delta header `## ADDED Requirements` with a `# <name> Specification` title, a `## Purpose` section and `## Requirements`. Verify: `openspec validate migrate-to-niftypm-api-v3 --strict` prints no "Archive would refuse this delta" notes.
 
 ## 13. Live smoke check and cut-over
 

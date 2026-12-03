@@ -1,30 +1,29 @@
-# NiftyPM MCP Server: v3 Document Reads and Safe Local Mirrors
+# NiftyPM MCP Server
 
-A [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server for the [NiftyPM](https://niftypm.com) project management API, with v3 document metadata and Markdown reads.
+A [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server for the [NiftyPM](https://niftypm.com) project management API, built on NiftyPM API v3 with safe local mirror sync.
 
-AI assistants can use projects, tasks, documents and other workspace resources through typed MCP tools. Document lists and writes, mirror sync and most tools retain legacy v1 endpoints. Folder tools use v2. Local mirrors use validated fetches, backups and atomic replacement; automatic sync requires explicit opt-in.
+AI assistants can manage projects, tasks, checklists, documents, and other workspace resources through 125 typed MCP tools. Of those, 101 tools (99 migrated tools plus 2 existing document reads) and local mirror sync call `/api/v3`, 1 OAuth helper calls the unversioned `/oauth/token` endpoint, and 23 legacy-only tools with no v3 counterpart remain on `/api/v1.0` (17 tools) or `/api/v2.0` (6 folder tools). Local mirrors keep their existing JSON layout with validated fetches, backups, atomic replacement, and opt-in auto-sync.
 
 ## Highlights
 
+- NiftyPM API v3 default across 101 tools, with cursor pagination (`cursor`, `limit` 1 to 200) and unchanged snake_case tool inputs.
+- Built-in v3 reliability: `Idempotency-Key` on creates, optional `expected_updated_at` concurrency guards (`409 stale_write`), RFC 7807 error reporting, and `429` wait reporting without retry.
+- Public v3 checklist tools (`/checklists` and `/checklist-items`) using your standard API token.
 - Local `stdio` server for desktop MCP clients.
-- CLI subcommands: `init` (bootstrap local JSON), `sync` (re-sync from API), direct tool invocation.
+- CLI subcommands: `init` (bootstrap local JSON), `sync` (re-sync from API), and direct tool invocation.
 - Local auto-sync: off by default; only `NIFTYPM_AUTO_SYNC=true` enables mutation-triggered mirror updates.
 - Optional HTTP stream transport for local testing.
 - Cloudflare Workers entry point for hosted/remote use.
-- API-token-first auth: NiftyPM personal access token (`nft_user_…`) as primary, OAuth as fallback.
+- API-token-first auth: NiftyPM personal access token (`nft_user_...`) as primary, OAuth as fallback.
 - Zod-validated tool parameters.
-- Per-domain tool toggles through `ENABLE_*` environment variables, plus
-  per-tool granularity via `DISABLED_TOOLS`.
+- Per-domain tool toggles through `ENABLE_*` environment variables, plus per-tool granularity via `DISABLED_TOOLS`.
 
 ## Requirements
 
 - Node.js 20+
 - Bun 1.1+
-- A NiftyPM **personal access token** (`nft_user_…`) — the recommended credential.
-  See [API token setup](#api-token-recommended) below.
-- _Optional_ — OAuth credentials (`NIFTYPM_CLIENT_ID`, `NIFTYPM_CLIENT_SECRET`,
-  `NIFTYPM_ACCESS_TOKEN`, `NIFTYPM_REFRESH_TOKEN`) as a fallback when no API
-  token is set.
+- A NiftyPM **personal access token** (`nft_user_...`), the recommended credential. See [API token setup](#api-token-recommended) below.
+- _Optional:_ OAuth credentials (`NIFTYPM_CLIENT_ID`, `NIFTYPM_CLIENT_SECRET`, `NIFTYPM_ACCESS_TOKEN`, `NIFTYPM_REFRESH_TOKEN`) as a fallback when no API token is set.
 
 ## Install
 
@@ -124,44 +123,16 @@ The response includes both `access_token` and `refresh_token`. Store them as `NI
 For OpenCode or local setups, you may store credentials in `.secrets/` files instead of `.env`:
 
 ```text
-.secrets/api_token        (recommended — primary credential, see below)
-.secrets/client_id        (fallback — only used when api_token is absent)
+.secrets/api_token        (recommended; primary credential)
+.secrets/client_id        (fallback; only used when api_token is absent)
 .secrets/client_secret    (fallback)
 .secrets/access_token     (fallback)
 .secrets/refresh_token    (fallback)
-.secrets/team_token       (optional — needed for checklist write operations)
 ```
 
-### Checklist setup (optional)
+Checklist tools now call the public v3 `/checklists` and `/checklist-items` endpoints using your standard API token (or OAuth fallback). No separate browser team token is required after v3 cut-over.
 
-Checklist tools use NiftyPM's internal API (`api.niftypm.com`) which requires a **team token** — a separate credential from the OAuth access token. Without it, checklist reads work but writes (create/update/delete) return 401.
-
-To obtain the team token:
-
-1. Log into your NiftyPM workspace in a browser.
-2. Open DevTools Console (F12 → Console).
-3. Run this one-liner:
-   ```javascript
-   JSON.parse(decodeURIComponent(document.cookie.match(/nifty_auth=([^;]+)/)[1])).teamToken;
-   ```
-4. Save the output using one of these methods:
-
-   **Option A — `.secrets/` file** (recommended for local/OpenCode setups):
-
-   ```bash
-   echo "PASTE_TOKEN_HERE" > .secrets/team_token
-   ```
-
-   **Option B — `.env` or environment variable:**
-
-   ```bash
-   # In .env:
-   NIFTYPM_TEAM_TOKEN=PASTE_TOKEN_HERE
-   ```
-
-The team token has a long expiry (months). If checklist operations start returning 401, repeat the extraction.
-
-The UI configurator remains the easiest path because it generates a complete `.env` by copy-paste and download. See [Configuration and Deployment](docs/guides/configuration.md) for more deployment details.
+The UI configurator remains the easiest path because it generates a complete `.env` by copy-paste and download. See [Configuration and Deployment](docs/guides/configuration.md) for deployment details.
 
 ## Run locally
 
@@ -206,7 +177,7 @@ The server groups tools by NiftyPM resource domain:
 
 - Projects, portfolios/subteams, members
 - Task groups, tasks, subtasks, labels, custom fields
-- Checklists and checklist items (requires team token — see [Checklist setup](#checklist-setup-optional))
+- Checklists and checklist items (public v3 API using your standard API token)
 - Documents, files, messages, chat
 - Milestones, time tracking, webhooks
 - Apps, templates, invite links, current user, auth helpers
@@ -298,25 +269,23 @@ Create a related subtask by passing the parent task ID as `task_id`:
 
 | Operation | API contract |
 | --- | --- |
-| Document metadata and body reads | `/api/v3/documents/{id}` and `/api/v3/documents/{id}/content` |
-| Document lists, writes and other document operations | Legacy `/api/v1.0/docs` routes |
-| Mirror collections and most other public tools | Legacy `/api/v1.0` routes |
-| Folders | `/api/v2.0/folders` routes |
-| Checklists | NiftyPM's internal API |
+| 99 migrated tools, 2 existing document reads, and local mirror sync | `/api/v3` routes (`https://openapi.niftypm.com/api/v3`) |
+| OAuth token refresh (`niftypm_refresh_token`) | `/oauth/token` (unversioned) |
+| 17 legacy-only tools without a v3 counterpart | Legacy `/api/v1.0` routes (stop serving on 1 September 2027) |
+| 6 folder tools without a v3 counterpart | Legacy `/api/v2.0/folders` routes |
 
-**Breaking changes:** `niftypm_get_document` returns raw camelCase v3 metadata. Automatic mirror sync now defaults to off.
+**Breaking changes (major release 3.0.0):**
 
-1. Update callers that expect legacy metadata fields.
-2. Use `niftypm_get_document_content` for the document body.
-3. Establish one writer per mirror before enabling `NIFTYPM_AUTO_SYNC=true`.
+1. **v3 response shape:** Migrated tools return v3 camelCase records unchanged, and list tools return `{ data, hasMore, nextCursor }`. Tool names and snake_case input parameter names stay unchanged.
+2. **Cursor pagination:** Migrated list tools accept `cursor` (from `nextCursor`) and `limit` (1 to 200, default 50). Supplying a non-zero `offset` returns an error directing callers to use `cursor`.
+3. **Document writes on v3:** `niftypm_create_document` accepts Markdown text in `content`. `niftypm_update_document` updates metadata via `PATCH` and updates body text via `/edit-text` (`find` and `replace`) or `/append` (`content`). Legacy v1.0 tools (`niftypm_create_personal_document`, `niftypm_change_document`) keep their legacy contracts.
+4. **Concurrency, idempotency, and error handling:** Update tools accept optional `expected_updated_at` (`409 stale_write` on conflict). Every v3 `POST` sends an `Idempotency-Key` UUID header and retries once on network error or `500`/`502`/`503`/`504`. Errors parse RFC 7807 problem details, and `429` responses report the `Retry-After` wait without retrying.
+5. **Checklist credentials:** Checklist tools now call public v3 `/checklists` and `/checklist-items`. Legacy team-token settings (`NIFTYPM_TEAM_TOKEN` / `.secrets/team_token`) are removed after v3 cut-over; see the [Migration Guide](docs/guides/migration.md) for upgrade and rollback steps.
+6. **Opt-in mirror sync:** Automatic mirror sync remains off by default. Establish one writer per mirror before enabling `NIFTYPM_AUTO_SYNC=true`. Mirror sync fetches from v3 while keeping legacy top-level task layout and string story estimates where v3 returns `null`.
 
-Create, personal-create and update document tools retain optional `z.record` object-content schemas. Supply native JSON objects; strings, arrays and `null` are rejected by those schemas. The version-change tool retains its separate string contract.
+See [ADR-002](docs/adr/002-migrate-to-niftypm-api-v3.md) for the v3 migration decision, [ADR-001](docs/adr/001-v3-document-access-and-safe-mirror-sync.md) for document reads and mirror safety, [TDR-001](docs/tdr/001-legacy-document-read-403.md) for the legacy document diagnosis, and [TDR-002](docs/tdr/002-safe-local-mirror-sync.md) for mirror safeguards. Read the [Migration Guide](docs/guides/migration.md) before upgrading to `3.0.0`.
 
-Mirror sync keeps legacy top-level tasks and string story estimates. Retained task IDs keep local enrichment, including nested subtasks. New snapshots do not fetch child details.
-
-See [ADR-001](docs/adr/001-v3-document-access-and-safe-mirror-sync.md) for the decision, [TDR-001](docs/tdr/001-legacy-document-read-403.md) for the document diagnosis and [TDR-002](docs/tdr/002-safe-local-mirror-sync.md) for mirror safeguards. The [Migration Guide](docs/guides/migration.md) covers the earlier tool expansion; use this section for these breaking changes.
-
-When upgrading from an earlier version, stop the running server first. Versions before this change ignore `NIFTYPM_AUTO_SYNC`, so an old process can still write mirrors. Restart your MCP client and confirm it runs this version before enabling automatic sync.
+When upgrading from an earlier version, stop the running server first. Versions before ADR-001 ignore `NIFTYPM_AUTO_SYNC`, so an old process can still write mirrors. Restart your MCP client and confirm it runs the updated version before enabling automatic sync.
 
 ## CLI Usage
 
@@ -324,7 +293,7 @@ The `niftypm-mcp` binary supports CLI subcommands in addition to starting the MC
 
 ### `niftypm-mcp init`
 
-Interactive wizard that validates the complete project list, lets you select a project, and fetches its legacy mirror collections. It creates `niftypm/<project-name>.json` in the current working directory through an atomic rename. Existing targets require confirmation and a matching project ID; overwrites also receive an exact backup.
+Interactive wizard that validates the complete project list, lets you select a project, and fetches its mirror collections from NiftyPM API v3. It creates `niftypm/<project-name>.json` in the current working directory through an atomic rename while preserving the existing mirror format. Existing targets require confirmation and a matching project ID; overwrites also receive an exact backup.
 
 ```bash
 cd /path/to/your/project
@@ -370,7 +339,7 @@ NIFTYPM_AUTO_SYNC=true niftypm-mcp
 NIFTYPM_AUTO_SYNC=true TRANSPORT=http PORT=8080 niftypm-mcp
 ```
 
-- Supported successful POST, PUT and DELETE operations trigger scoped refreshes. Supporting reads resolve task references without replacing unrelated sections.
+- Supported successful POST, PUT, PATCH and DELETE operations (including v3 action endpoints) trigger scoped v3 refreshes. Supporting reads resolve task references without replacing unrelated sections.
 - Duplicate project mirrors disable automatic writes for that project. Conflicting ownership evidence or ambiguous shared-label ownership skips sync.
 - Automatic updates cannot clear populated collections. Rejected operations preserve mirror bytes and `meta.last_synced`.
 - Each overwrite creates an exact adjacent `project.json.<UUID>.bak`, then renames a unique `.tmp` onto the mirror. Backup failure aborts replacement. Backups require operator-managed retention.

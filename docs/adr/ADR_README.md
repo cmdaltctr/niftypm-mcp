@@ -7,6 +7,7 @@ This directory records significant architectural decisions made during developme
 | ADR | Title | Date | Status |
 | --- | --- | --- | --- |
 | [001](001-v3-document-access-and-safe-mirror-sync.md) | v3 document access and safe mirror sync | 2026-10-07 | Accepted |
+| [002](002-migrate-to-niftypm-api-v3.md) | Migrate to NiftyPM API v3 | 2026-12-03 | Accepted |
 
 Accepted records an implemented decision. Security review status is separate; ADR-001 records the outstanding review boundary. Deployment remains outside this run.
 

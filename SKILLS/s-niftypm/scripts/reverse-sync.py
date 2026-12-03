@@ -16,12 +16,12 @@ Usage:
 
 Bundle file shape (see references/reverse-sync-workflow.md for assembly):
     {
-      "project":   { id, nice_id, name, description, portfolio, portfolio_id, repo },
-      "labels":    [ ... from list_labels ... ],
-      "taskgroups":[ ... from list_taskgroups ... ],
-      "milestones":[ ... merge list_milestones + list_milestones(is_list=true) ... ],
-      "tasks":     [ ... from list_tasks ... ],
-      "members":   [ ... from list_members ... ]
+      "project":   { id, niceId, name, description, portfolio, portfolioId, repo },
+      "labels":    [ ... data[] from list_labels ... ],
+      "taskgroups":[ ... data[] from list_taskgroups ... ],
+      "milestones":[ ... data[] from list_milestones ... ],
+      "tasks":     [ ... data[] from list_tasks ... ],
+      "members":   [ ... data[] from list_members ... ]
     }
 """
 import argparse
@@ -36,6 +36,28 @@ def date_only(iso_str):
     if not iso_str or not isinstance(iso_str, str):
         return None
     return iso_str[:10] if len(iso_str) >= 10 else None
+
+
+def extract_rows(collection):
+    """Accept either a bare list of rows or a v3 { data, hasMore, nextCursor } envelope."""
+    if isinstance(collection, list):
+        return collection
+    if isinstance(collection, dict) and isinstance(collection.get("data"), list):
+        return collection["data"]
+    return []
+
+
+def extract_id_list(values):
+    """Extract string IDs from a v3 list of IDs or expanded { id } objects."""
+    if not isinstance(values, list):
+        return []
+    out = []
+    for item in values:
+        if isinstance(item, str):
+            out.append(item)
+        elif isinstance(item, dict) and isinstance(item.get("id"), str):
+            out.append(item["id"])
+    return out
 
 
 def build_label_map(labels):
@@ -57,10 +79,9 @@ def build_taskgroup_map(taskgroups):
 
 
 def build_milestone_map(milestones):
-    """ID -> (name, due_date, description).
+    """ID -> (name, due, description).
 
-    Merges regular + list-type milestones (dedup by id).
-    Skips 'Untitled List' default artefacts.
+    Deduplicates by id and skips 'Untitled List' default artefacts.
     """
     result = {}
     for ms in milestones:
@@ -79,31 +100,47 @@ def build_milestone_map(milestones):
 
 
 def build_project_json(bundle):
-    """Transform a bundle into schema-compliant JSON."""
+    """Transform a v3 API response bundle into the unchanged snake_case local mirror JSON."""
     now = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
     project = bundle.get("project", {})
-    tasks_raw = bundle.get("tasks", [])
-    label_map = build_label_map(bundle.get("labels", []))
-    tg_map = build_taskgroup_map(bundle.get("taskgroups", []))
-    ms_map = build_milestone_map(bundle.get("milestones", []))
+    tasks_raw = extract_rows(bundle.get("tasks"))
+    label_map = build_label_map(extract_rows(bundle.get("labels")))
+    tg_map = build_taskgroup_map(extract_rows(bundle.get("taskgroups")))
+    ms_map = build_milestone_map(extract_rows(bundle.get("milestones")))
+
+    # Separate top-level tasks from subtasks (v3 returns subtasks with parentTaskId)
+    parent_tasks_raw = []
+    subtasks_by_parent = {}
+    for t in tasks_raw:
+        parent_id = t.get("parentTaskId")
+        if parent_id:
+            subtasks_by_parent.setdefault(parent_id, []).append({
+                "id": t.get("id"),
+                "name": t.get("name", ""),
+                "completed": bool(t.get("completed", False)),
+            })
+        else:
+            parent_tasks_raw.append(t)
 
     id_to_nice = {
-        t["id"]: t["nice_id"]
+        t["id"]: t["niceId"]
         for t in tasks_raw
-        if "id" in t and "nice_id" in t
+        if "id" in t and "niceId" in t and t["niceId"]
     }
 
     used_label_ids = set()
-    for t in tasks_raw:
-        used_label_ids.update(t.get("labels") or [])
+    for t in parent_tasks_raw:
+        used_label_ids.update(extract_id_list(t.get("labels")))
 
     out_tasks = []
-    for t in tasks_raw:
-        tg_id = t.get("task_group")
-        ms_id = t.get("milestone")
-        dep_id = t.get("dependency")
-        label_ids = t.get("labels") or []
+    for t in parent_tasks_raw:
+        tg_id = t.get("statusId")
+        ms_id = t.get("listId")
+        dep_id = t.get("dependencyId")
+        label_ids = extract_id_list(t.get("labels"))
+        assignee_ids = extract_id_list(t.get("assignees"))
+        children = subtasks_by_parent.get(t.get("id"), [])
 
         tg_name = tg_map.get(tg_id, ("Unknown",))[0] if tg_id else None
         ms_name = ms_map.get(ms_id, (None,))[0] if ms_id else None
@@ -111,25 +148,26 @@ def build_project_json(bundle):
 
         out_tasks.append({
             "id": t.get("id"),
-            "nice_id": t.get("nice_id"),
+            "nice_id": t.get("niceId"),
             "name": t.get("name", ""),
             "task_list": tg_name,
             "milestone": ms_name,
             "description": t.get("description") or "",
             "labels": [label_map[l][0] for l in label_ids if l in label_map],
-            "story_points": t.get("story_points"),
-            "due_date": date_only(t.get("due_date")),
-            "start_date": date_only(t.get("start_date")),
+            "story_points": t.get("storyPoints"),
+            "due_date": date_only(t.get("dueAt")),
+            "start_date": date_only(t.get("startAt")),
             "dependency": dep_nice,
-            "subtasks": [],
-            "total_subtasks": t.get("total_subtasks", 0),
-            "completed": t.get("completed", False),
-            "completed_on": t.get("completed_on"),
-            "assignees": t.get("assignees") or [],
-            "archived": t.get("archived", False),
+            "subtasks": children,
+            "total_subtasks": len(children),
+            "completed": bool(t.get("completed", False)),
+            "completed_on": t.get("completedAt"),
+            "assignees": assignee_ids,
+            "archived": bool(t.get("archived", False)),
         })
 
     completed_count = sum(1 for t in out_tasks if t["completed"])
+    subtask_count = sum(t["total_subtasks"] for t in out_tasks)
     no_milestone = sum(1 for t in out_tasks if t["milestone"] is None)
     no_task_list = sum(1 for t in out_tasks if t["task_list"] is None)
     used_labels_resolved = [l for l in used_label_ids if l in label_map]
@@ -139,19 +177,19 @@ def build_project_json(bundle):
             "created": now,
             "last_synced": now,
             "generated_by": "s-niftypm/scripts/reverse-sync.py",
-            "project_nice_id": project.get("nice_id"),
+            "project_nice_id": project.get("niceId"),
             "niftypm_project_id": project.get("id"),
-            "source": "Live NiftyPM API via niftypm-mcp",
+            "source": "Live NiftyPM API v3 via niftypm-mcp",
             "notes": (
-                "Subtask names not yet populated (requires get_item_children "
-                "per parent task). All other fields resolved from live data."
+                "Built from live NiftyPM API v3 responses. Subtasks with parentTaskId "
+                "are nested under their parent task."
             ),
         },
         "project": {
             "name": project.get("name", ""),
             "description": project.get("description", ""),
             "portfolio": project.get("portfolio", ""),
-            "portfolio_id": project.get("portfolio_id"),
+            "portfolio_id": project.get("portfolioId"),
             "repo": project.get("repo"),
         },
         "labels": [
@@ -168,13 +206,12 @@ def build_project_json(bundle):
         ],
         "tasks": out_tasks,
         "_validation_checklist": [
-            f"Synced from live NiftyPM API on {now}",
-            f"Tasks: {len(out_tasks)} total ({completed_count} completed)",
+            f"Synced from live NiftyPM API v3 on {now}",
+            f"Tasks: {len(out_tasks)} top-level ({completed_count} completed), {subtask_count} subtasks",
             f"Labels used: {len(used_labels_resolved)}",
             f"Tasks without milestone: {no_milestone} (null is honest for retrospective done-records)",
             f"Tasks without task_list: {no_task_list}",
-            "Subtask names are a known gap - enrich via get_item_children in a follow-up pass",
-            "All task IDs, nice_ids, dependencies, and milestone assignments resolved from live data",
+            "All task IDs, nice_ids, dependencies, subtasks, and milestone assignments resolved from live v3 data",
         ],
     }
     return result
