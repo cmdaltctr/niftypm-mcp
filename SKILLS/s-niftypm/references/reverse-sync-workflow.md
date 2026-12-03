@@ -17,7 +17,7 @@ Call these **in parallel** for a single project (replace `PROJECT_ID`):
 | `niftypm_list_labels(limit=200)` | All labels (workspace-scoped; do not pass `project_id`) |
 | `niftypm_list_taskgroups(project_id, limit=200)` | All task lists / statuses |
 | `niftypm_list_milestones(project_id, limit=200)` | All milestones (`isMilestone: true`) and flat lists (`isMilestone: false`) in one call |
-| `niftypm_list_tasks(project_id, limit=200)` | All tasks and subtasks (subtasks carry `parentTaskId`) |
+| `niftypm_list_tasks(project_id, limit=200, expand="labels,assignees")` | All tasks and subtasks (subtasks carry `parentTaskId`; `expand="labels,assignees"` keeps labels and assignees intact on re-sync; `niftypm-mcp sync` passes this automatically) |
 | `niftypm_list_members(limit=200)` | Workspace members (cursor-paginated; do not pass `project_id`) |
 
 **Cursor pagination (v3)**: Every migrated list tool returns `{ data, hasMore, nextCursor }`. Whenever `hasMore` is `true`, call the tool again with `cursor=<nextCursor>` and `limit=200` until `hasMore` is `false`, concatenating the `data` arrays. Do not pass a non-zero `offset` (rejected on v3).
@@ -83,7 +83,7 @@ Check the output JSON:
 ## Known gaps
 
 - **"Untitled List" milestones**: skipped automatically by the script. Clean these up in the NiftyPM app via `niftypm_update_milestone` (rename) or `niftypm_delete_milestone` (remove).
-- **Task labels and assignees without expansion**: v3 `GET /api/v3/tasks` omits `labels` and `assignees` unless requested via relation expansion. When not present on task rows, the mirror writes empty arrays until refreshed or enriched.
+- **Task labels and assignees without expansion**: v3 `GET /api/v3/tasks` omits `labels` and `assignees` unless you pass `expand="labels,assignees"` (`niftypm-mcp sync` does this automatically). Without `expand="labels,assignees"`, re-syncing wipes labels and assignees to empty arrays.
 
 ## Sync discipline
 

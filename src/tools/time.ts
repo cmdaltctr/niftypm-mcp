@@ -16,6 +16,15 @@ interface TimeEntryRecord {
   duration?: number | null;
 }
 
+const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+function normalizeTimeBound(value: string, bound: "start" | "end"): string {
+  if (DATE_ONLY_PATTERN.test(value)) {
+    return bound === "start" ? `${value}T00:00:00.000Z` : `${value}T23:59:59.999Z`;
+  }
+  return value;
+}
+
 function mapTimeReportQuery(params: Record<string, any>): Record<string, any> {
   assertNoOffset(params.offset);
   assertValidV3Limit(params.limit);
@@ -26,9 +35,9 @@ function mapTimeReportQuery(params: Record<string, any>): Record<string, any> {
   const memberId = params.member_id ?? params.user_id;
   if (memberId !== undefined) query["memberId[eq]"] = memberId;
   const startFrom = params.start_date ?? params.start ?? params.from;
-  if (startFrom !== undefined) query["start[gte]"] = startFrom;
+  if (startFrom !== undefined) query["start[gte]"] = normalizeTimeBound(startFrom, "start");
   const startTo = params.end_date ?? params.end ?? params.to;
-  if (startTo !== undefined) query["start[lte]"] = startTo;
+  if (startTo !== undefined) query["start[lte]"] = normalizeTimeBound(startTo, "end");
   if (params.limit !== undefined) query.limit = params.limit;
   if (params.cursor !== undefined) query.cursor = params.cursor;
   return query;
@@ -36,8 +45,8 @@ function mapTimeReportQuery(params: Record<string, any>): Record<string, any> {
 
 function mapTimeDurationQuery(params: Record<string, any>): Record<string, any> {
   const query: Record<string, any> = {
-    "start[gte]": params.start,
-    "start[lte]": params.end,
+    "start[gte]": normalizeTimeBound(params.start, "start"),
+    "start[lte]": normalizeTimeBound(params.end, "end"),
   };
   if (params.project_id !== undefined) query["projectId[eq]"] = params.project_id;
   if (params.task_id !== undefined) query["taskId[eq]"] = params.task_id;

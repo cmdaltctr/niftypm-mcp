@@ -54,8 +54,8 @@ describe("registerTimeTools", () => {
         "projectId[eq]": "proj-1",
         "taskId[eq]": "task-1",
         "memberId[eq]": "mem-1",
-        "start[gte]": "2026-01-01",
-        "start[lte]": "2026-12-31",
+        "start[gte]": "2026-01-01T00:00:00.000Z",
+        "start[lte]": "2026-12-31T23:59:59.999Z",
         limit: 100,
         cursor: "cur-1",
       });
@@ -132,8 +132,8 @@ describe("registerTimeTools", () => {
       });
 
       expect(client.v3ListAll).toHaveBeenCalledWith("/time-entries", {
-        "start[gte]": "2026-01-01",
-        "start[lte]": "2026-01-31",
+        "start[gte]": "2026-01-01T00:00:00.000Z",
+        "start[lte]": "2026-01-31T23:59:59.999Z",
         "projectId[eq]": "proj-1",
         "taskId[eq]": "task-1",
       });
@@ -167,8 +167,8 @@ describe("registerTimeTools", () => {
       });
 
       expect(client.v3ListAll).toHaveBeenCalledWith("/time-entries", {
-        "start[gte]": "2026-01-01",
-        "start[lte]": "2026-01-31",
+        "start[gte]": "2026-01-01T00:00:00.000Z",
+        "start[lte]": "2026-01-31T23:59:59.999Z",
         "memberId[eq]": "mem-1",
       });
       expect(JSON.parse(raw)).toEqual({
@@ -195,6 +195,21 @@ describe("registerTimeTools", () => {
         durationMs: 0,
         entryCount: 0,
         runningEntries: 0,
+      });
+    });
+
+    it("should pass full ISO timestamps through untouched", async () => {
+      client.v3ListAll.mockResolvedValueOnce([]);
+      const tool = server.getTool("niftypm_get_time_duration")!;
+
+      await tool.execute({
+        start: "2026-02-01T08:30:00.000Z",
+        end: "2026-02-01T17:15:00.000Z",
+      });
+
+      expect(client.v3ListAll).toHaveBeenCalledWith("/time-entries", {
+        "start[gte]": "2026-02-01T08:30:00.000Z",
+        "start[lte]": "2026-02-01T17:15:00.000Z",
       });
     });
   });

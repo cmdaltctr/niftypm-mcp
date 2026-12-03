@@ -374,6 +374,109 @@ describe("registerTasksTools (v3)", () => {
       expect(parsed.rateLimited).toBe(true);
     });
 
+    it("niftypm_move_tasks distributes strictly increasing ranks inside tight neighbour bounds (100, 100.001)", async () => {
+      client.v3ListAll.mockResolvedValueOnce([
+        { id: "a", order: 100 },
+        { id: "b", order: 100.001 },
+      ]);
+      client.v3Patch
+        .mockResolvedValueOnce({ id: "t1", statusId: "st-2" })
+        .mockResolvedValueOnce({ id: "t2", statusId: "st-2" });
+
+      await server.getTool("niftypm_move_tasks")!.execute({
+        task_ids: ["t1", "t2"],
+        target_task_group_id: "st-2",
+        position: 1,
+      });
+
+      expect(client.v3Patch).toHaveBeenCalledTimes(2);
+      const order1 = client.v3Patch.mock.calls[0][1].order;
+      const order2 = client.v3Patch.mock.calls[1][1].order;
+      expect(order1).toBeGreaterThan(100);
+      expect(order2).toBeGreaterThan(order1);
+      expect(order2).toBeLessThan(100.001);
+    });
+
+    it("niftypm_move_tasks handles empty target group, position <= 0 (positive and non-positive upper), and position >= others.length", async () => {
+      // Empty target group
+      client.v3ListAll.mockResolvedValueOnce([]);
+      await server.getTool("niftypm_move_tasks")!.execute({
+        task_ids: ["t1", "t2"],
+        target_task_group_id: "st-empty",
+        position: 0,
+      });
+      expect(client.v3Patch).toHaveBeenNthCalledWith(1, "/tasks/t1", { statusId: "st-empty", order: 100 });
+      expect(client.v3Patch).toHaveBeenNthCalledWith(2, "/tasks/t2", { statusId: "st-empty", order: 200 });
+
+      client.v3Patch.mockClear();
+
+      // position <= 0 with upper > 0
+      client.v3ListAll.mockResolvedValueOnce([{ id: "a", order: 30 }]);
+      await server.getTool("niftypm_move_tasks")!.execute({
+        task_ids: ["t1", "t2"],
+        target_task_group_id: "st-top",
+        position: 0,
+      });
+      expect(client.v3Patch).toHaveBeenNthCalledWith(1, "/tasks/t1", { statusId: "st-top", order: 10 });
+      expect(client.v3Patch).toHaveBeenNthCalledWith(2, "/tasks/t2", { statusId: "st-top", order: 20 });
+
+      client.v3Patch.mockClear();
+
+      // position <= 0 with upper <= 0
+      client.v3ListAll.mockResolvedValueOnce([{ id: "a", order: 0 }]);
+      await server.getTool("niftypm_move_tasks")!.execute({
+        task_ids: ["t1", "t2"],
+        target_task_group_id: "st-neg",
+        position: 0,
+      });
+      expect(client.v3Patch).toHaveBeenNthCalledWith(1, "/tasks/t1", { statusId: "st-neg", order: -200 });
+      expect(client.v3Patch).toHaveBeenNthCalledWith(2, "/tasks/t2", { statusId: "st-neg", order: -100 });
+
+      client.v3Patch.mockClear();
+
+      // position >= others.length
+      client.v3ListAll.mockResolvedValueOnce([{ id: "a", order: 500 }]);
+      await server.getTool("niftypm_move_tasks")!.execute({
+        task_ids: ["t1", "t2"],
+        target_task_group_id: "st-end",
+        position: 5,
+      });
+      expect(client.v3Patch).toHaveBeenNthCalledWith(1, "/tasks/t1", { statusId: "st-end", order: 600 });
+      expect(client.v3Patch).toHaveBeenNthCalledWith(2, "/tasks/t2", { statusId: "st-end", order: 700 });
+    });
+
+    it("niftypm_move_tasks rejects before any PATCH when neighbour bounds are non-increasing or float precision is exhausted", async () => {
+      // Equal neighbours (upper <= lower)
+      client.v3ListAll.mockResolvedValueOnce([
+        { id: "a", order: 100 },
+        { id: "b", order: 100 },
+      ]);
+      await expect(
+        server.getTool("niftypm_move_tasks")!.execute({
+          task_ids: ["t1", "t2"],
+          target_task_group_id: "st-2",
+          position: 1,
+        }),
+      ).rejects.toThrow(/order|rank/i);
+      expect(client.v3Patch).not.toHaveBeenCalled();
+
+      // 1 ULP apart at 100: upper > lower, but cannot allocate 2 distinct floats strictly between them
+      const oneUlp = 100 + 2 ** -46;
+      expect(oneUlp).toBeGreaterThan(100);
+      client.v3ListAll.mockResolvedValueOnce([
+        { id: "a", order: 100 },
+        { id: "b", order: oneUlp },
+      ]);
+      await expect(
+        server.getTool("niftypm_move_tasks")!.execute({
+          task_ids: ["t1", "t2"],
+          target_task_group_id: "st-2",
+          position: 1,
+        }),
+      ).rejects.toThrow(/precision|distinct|rank/i);
+      expect(client.v3Patch).not.toHaveBeenCalled();
+    });
+
     it("niftypm_add_task_field reads existing customFields and merges before PATCH", async () => {
       client.v3Get.mockResolvedValueOnce({
         id: "t1",
@@ -393,6 +496,55 @@ describe("registerTasksTools (v3)", () => {
           { customFieldId: "cf-new", value: "42" },
         ],
       });
+    });
+
+    it("niftypm_add_task_field forwards expectedUpdatedAt from GET when updatedAt is present", async () => {
+      client.v3Get.mockResolvedValueOnce({
+        id: "t1",
+        updatedAt: "2026-06-01T10:00:00.000Z",
+        customFields: [{ customFieldId: "cf-existing", value: "keep" }],
+      });
+
+      await server.getTool("niftypm_add_task_field")!.execute({
+        task_id: "t1",
+        field_id: "cf-new",
+        value: "hello",
+      });
+
+      expect(client.v3Patch).toHaveBeenCalledWith("/tasks/t1", {
+        customFields: [
+          { customFieldId: "cf-existing", value: "keep" },
+          { customFieldId: "cf-new", value: "hello" },
+        ],
+        expectedUpdatedAt: "2026-06-01T10:00:00.000Z",
+      });
+    });
+
+    it("niftypm_update_task_field forwards expectedUpdatedAt and surfaces stale_write re-read guidance", async () => {
+      client.v3Get.mockResolvedValueOnce({
+        id: "t1",
+        updatedAt: "2026-06-01T10:00:00.000Z",
+        customFields: [{ customFieldId: "cf-1", value: "old" }],
+      });
+      client.v3Patch.mockRejectedValueOnce(
+        new NiftyPMV3Error(
+          "NiftyPM API error (409) [stale_write]: Stale write. Read the record again and repeat the change.",
+          409,
+          "stale_write",
+        ),
+      );
+
+      const err = await server
+        .getTool("niftypm_update_task_field")!
+        .execute({ task_id: "t1", field_id: "cf-1", value: "new" })
+        .catch((e: Error) => e);
+
+      expect(client.v3Patch).toHaveBeenCalledWith("/tasks/t1", {
+        customFields: [{ customFieldId: "cf-1", value: "new" }],
+        expectedUpdatedAt: "2026-06-01T10:00:00.000Z",
+      });
+      expect((err as Error).message).toContain("stale_write");
+      expect((err as Error).message).toMatch(/read .* again/i);
     });
 
     it("niftypm_update_task_field reads existing customFields and updates the matching entry", async () => {

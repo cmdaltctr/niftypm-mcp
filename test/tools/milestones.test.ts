@@ -156,18 +156,70 @@ describe("registerMilestonesTools (v3)", () => {
   });
 
   describe("niftypm_create_milestone", () => {
-    it("sends v3Post POST /lists with projectId and isMilestone: true by default", async () => {
+    it("sends v3Post POST /lists with projectId and isMilestone: true by default when valid dates are provided", async () => {
       const tool = server.getTool("niftypm_create_milestone")!;
-      await tool.execute({ name: "Sprint 1", project_id: "proj-1" });
+      await tool.execute({
+        name: "Sprint 1",
+        project_id: "proj-1",
+        start_date: "2025-01-01",
+        end_date: "2025-01-31",
+      });
 
       expect(client.v3Post).toHaveBeenCalledWith("/lists", {
         name: "Sprint 1",
         projectId: "proj-1",
         isMilestone: true,
+        start: "2025-01-01",
+        end: "2025-01-31",
       });
     });
 
-    it("sets isMilestone: false when is_list is true", async () => {
+    it("rejects creating a milestone without start_date or end_date without calling API", async () => {
+      const tool = server.getTool("niftypm_create_milestone")!;
+      await expect(
+        tool.execute({ name: "Sprint 1", project_id: "proj-1" }),
+      ).rejects.toThrow(/start_date.*end_date|dates/i);
+      await expect(
+        tool.execute({ name: "Sprint 1", project_id: "proj-1", start_date: "2025-01-01" }),
+      ).rejects.toThrow(/start_date.*end_date|dates/i);
+      await expect(
+        tool.execute({ name: "Sprint 1", project_id: "proj-1", end_date: "2025-01-31" }),
+      ).rejects.toThrow(/start_date.*end_date|dates/i);
+      expect(client.v3Post).not.toHaveBeenCalled();
+    });
+
+    it("rejects creating a milestone when end_date is less than 2 days after start_date", async () => {
+      const tool = server.getTool("niftypm_create_milestone")!;
+      await expect(
+        tool.execute({
+          name: "Short Sprint",
+          project_id: "proj-1",
+          start_date: "2025-01-01",
+          end_date: "2025-01-02",
+        }),
+      ).rejects.toThrow(/2 days/i);
+      expect(client.v3Post).not.toHaveBeenCalled();
+    });
+
+    it("allows creating a milestone when end_date is exactly 2 days after start_date", async () => {
+      const tool = server.getTool("niftypm_create_milestone")!;
+      await tool.execute({
+        name: "Two-Day Sprint",
+        project_id: "proj-1",
+        start_date: "2025-01-01",
+        end_date: "2025-01-03",
+      });
+
+      expect(client.v3Post).toHaveBeenCalledWith("/lists", {
+        name: "Two-Day Sprint",
+        projectId: "proj-1",
+        isMilestone: true,
+        start: "2025-01-01",
+        end: "2025-01-03",
+      });
+    });
+
+    it("sets isMilestone: false when is_list is true and allows omitting dates", async () => {
       const tool = server.getTool("niftypm_create_milestone")!;
       await tool.execute({
         name: "Backlog",
@@ -205,6 +257,7 @@ describe("registerMilestonesTools (v3)", () => {
       await tool.execute({
         name: "Sprint 1",
         project_id: "proj-1",
+        start_date: "2025-01-01",
         due_date: "2025-01-31",
       });
 
@@ -212,6 +265,7 @@ describe("registerMilestonesTools (v3)", () => {
         name: "Sprint 1",
         projectId: "proj-1",
         isMilestone: true,
+        start: "2025-01-01",
         end: "2025-01-31",
       });
     });
@@ -221,6 +275,7 @@ describe("registerMilestonesTools (v3)", () => {
       await tool.execute({
         name: "Sprint 1",
         project_id: "proj-1",
+        start_date: "2025-01-01",
         due_date: "2025-02-15",
         end_date: "2025-01-31",
       });
@@ -236,6 +291,8 @@ describe("registerMilestonesTools (v3)", () => {
       await tool.execute({
         name: "Release 1",
         project_id: "proj-1",
+        start_date: "2025-01-01",
+        end_date: "2025-01-31",
         description: "Launch phase",
         color: "#00A99B",
         order: 200,
@@ -250,6 +307,8 @@ describe("registerMilestonesTools (v3)", () => {
         name: "Release 1",
         projectId: "proj-1",
         isMilestone: true,
+        start: "2025-01-01",
+        end: "2025-01-31",
         description: "Launch phase",
         color: "#00A99B",
         order: 200,
@@ -263,6 +322,11 @@ describe("registerMilestonesTools (v3)", () => {
   });
 
   describe("niftypm_update_milestone", () => {
+    it("documents that converting a flat list to a milestone requires dates at least 2 days apart", () => {
+      const tool = server.getTool("niftypm_update_milestone")!;
+      expect(tool.description).toMatch(/is_list.*false/i);
+      expect(tool.description).toMatch(/2 days/i);
+    });
     it("sends v3Patch PATCH /lists/:id with only supplied fields", async () => {
       const tool = server.getTool("niftypm_update_milestone")!;
       await tool.execute({ milestone_id: "ms-1", name: "Updated Sprint" });
@@ -455,7 +519,10 @@ describe("registerMilestonesTools (v3)", () => {
   });
 
   describe("niftypm_untie_milestone_tasks", () => {
-    it("patches each task with { listId: null } and reports per-item outcomes", async () => {
+    it("verifies each task belongs to milestone_id, patches with expectedUpdatedAt, and reports per-item outcomes", async () => {
+      client.v3Get
+        .mockResolvedValueOnce({ id: "task-1", listId: "ms-1", updatedAt: "2026-06-01T10:00:00.000Z" })
+        .mockResolvedValueOnce({ id: "task-2", listId: "ms-1" });
       client.v3Patch
         .mockResolvedValueOnce({ id: "task-1", listId: null })
         .mockResolvedValueOnce({ id: "task-2", listId: null });
@@ -466,9 +533,13 @@ describe("registerMilestonesTools (v3)", () => {
         task_ids: ["task-1", "task-2"],
       });
 
+      expect(client.v3Get).toHaveBeenCalledTimes(2);
+      expect(client.v3Get).toHaveBeenNthCalledWith(1, "/tasks/task-1");
+      expect(client.v3Get).toHaveBeenNthCalledWith(2, "/tasks/task-2");
       expect(client.v3Patch).toHaveBeenCalledTimes(2);
       expect(client.v3Patch).toHaveBeenNthCalledWith(1, "/tasks/task-1", {
         listId: null,
+        expectedUpdatedAt: "2026-06-01T10:00:00.000Z",
       });
       expect(client.v3Patch).toHaveBeenNthCalledWith(2, "/tasks/task-2", {
         listId: null,
@@ -480,7 +551,37 @@ describe("registerMilestonesTools (v3)", () => {
       expect(parsed.rateLimited).toBe(false);
     });
 
+    it("fails reassigned tasks without calling v3Patch while continuing matching tasks", async () => {
+      client.v3Get
+        .mockResolvedValueOnce({ id: "task-1", listId: "ms-other", updatedAt: "2026-06-01T10:00:00.000Z" })
+        .mockResolvedValueOnce({ id: "task-2", listId: "ms-1", updatedAt: "2026-06-01T11:00:00.000Z" });
+      client.v3Patch.mockResolvedValueOnce({ id: "task-2", listId: null });
+
+      const tool = server.getTool("niftypm_untie_milestone_tasks")!;
+      const raw = await tool.execute({
+        milestone_id: "ms-1",
+        task_ids: ["task-1", "task-2"],
+      });
+
+      expect(client.v3Patch).toHaveBeenCalledTimes(1);
+      expect(client.v3Patch).toHaveBeenCalledWith("/tasks/task-2", {
+        listId: null,
+        expectedUpdatedAt: "2026-06-01T11:00:00.000Z",
+      });
+
+      const parsed = JSON.parse(raw);
+      expect(parsed.succeeded).toHaveLength(1);
+      expect(parsed.succeeded[0].item).toBe("task-2");
+      expect(parsed.failed).toHaveLength(1);
+      expect(parsed.failed[0].item).toBe("task-1");
+      expect(parsed.failed[0].error).toContain("ms-1");
+      expect(parsed.rateLimited).toBe(false);
+    });
+
     it("stops at the first 429 and marks remaining task IDs as failed", async () => {
+      client.v3Get
+        .mockResolvedValueOnce({ id: "task-1", listId: "ms-1", updatedAt: "2026-06-01T10:00:00.000Z" })
+        .mockResolvedValueOnce({ id: "task-2", listId: "ms-1", updatedAt: "2026-06-01T10:00:00.000Z" });
       client.v3Patch
         .mockResolvedValueOnce({ id: "task-1", listId: null })
         .mockRejectedValueOnce(
@@ -498,6 +599,7 @@ describe("registerMilestonesTools (v3)", () => {
         task_ids: ["task-1", "task-2", "task-3"],
       });
 
+      expect(client.v3Get).toHaveBeenCalledTimes(2);
       expect(client.v3Patch).toHaveBeenCalledTimes(2);
       const parsed = JSON.parse(raw);
       expect(parsed.succeeded).toHaveLength(1);

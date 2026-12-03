@@ -100,12 +100,15 @@ describe("registerSubTeamsTools (v3 /portfolios)", () => {
       expect(client.put).not.toHaveBeenCalled();
     });
 
-    it("rejects whole-set members on PATCH without calling API", async () => {
+    it("rejects whole-set members on PATCH through schema parse without calling API", async () => {
+      const tool = server.getTool("niftypm_update_subteam")!;
       await expect(
-        server.getTool("niftypm_update_subteam")!.execute({
-          subteam_id: "st-1",
-          members: ["m-1"],
-        }),
+        tool.execute(
+          tool.parameters.parse({
+            subteam_id: "st-1",
+            members: ["m-1"],
+          }),
+        ),
       ).rejects.toThrow(/members/i);
       expect(client.v3Patch).not.toHaveBeenCalled();
     });

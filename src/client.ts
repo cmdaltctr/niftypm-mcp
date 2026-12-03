@@ -68,10 +68,11 @@ function appendQueryParams(url: URL, params?: Record<string, any>): void {
   for (const [key, value] of Object.entries(params)) {
     if (value === undefined || value === null) continue;
     if (Array.isArray(value)) {
-      for (const item of value) {
-        if (item !== undefined && item !== null) {
-          url.searchParams.append(key, String(item));
-        }
+      const items = value
+        .filter((item) => item !== undefined && item !== null)
+        .map((item) => String(item));
+      if (items.length > 0) {
+        url.searchParams.append(key, items.join(","));
       }
     } else {
       url.searchParams.append(key, String(value));

@@ -93,6 +93,10 @@ export function registerSubTeamsTools(server: any, client: NiftyPMClient, disabl
         subteam_id: idSchema.describe("Subteam/Portfolio ID"),
         name: z.string().optional().describe("Subteam/Portfolio name"),
         description: z.string().optional().describe("Subteam/Portfolio description"),
+        members: z
+          .array(idSchema)
+          .optional()
+          .describe("Not allowed on v3 PATCH; use niftypm_add_subteam_members / niftypm_remove_subteam_members instead"),
         expected_updated_at: z
           .string()
           .optional()

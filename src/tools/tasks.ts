@@ -59,6 +59,9 @@ function mapListTasksQuery(params: Record<string, any>): Record<string, any> {
   if (params.archived_to !== undefined) query["archivedAt[lte]"] = params.archived_to;
   if (params.completed_from !== undefined) query["completedAt[gte]"] = params.completed_from;
   if (params.completed_to !== undefined) query["completedAt[lte]"] = params.completed_to;
+  if (params.due_from !== undefined) query["dueAt[gte]"] = params.due_from;
+  if (params.due_to !== undefined) query["dueAt[lte]"] = params.due_to;
+  if (params.expand !== undefined) query.expand = params.expand;
   if (params.sort !== undefined) query.sort = params.sort;
   if (params.limit !== undefined) query.limit = params.limit;
   if (params.cursor !== undefined) query.cursor = params.cursor;
@@ -124,6 +127,71 @@ function computeFractionalOrder(
   return (rankOf(position - 1) + rankOf(position)) / 2;
 }
 
+function computeBatchFractionalOrders(
+  neighbours: Array<{ id?: string; order?: number | null }>,
+  excludeIds: ReadonlySet<string>,
+  position: number,
+  count: number,
+): number[] {
+  if (count === 0) return [];
+  const others = neighbours.filter((t) => !t.id || !excludeIds.has(t.id));
+
+  if (others.length === 0) {
+    return Array.from({ length: count }, (_, i) => 100 * (i + 1));
+  }
+
+  const rankOf = (idx: number): number => {
+    const raw = others[idx]?.order;
+    return typeof raw === "number" && Number.isFinite(raw) ? raw : (idx + 1) * 100;
+  };
+
+  if (position <= 0) {
+    const upper = rankOf(0);
+    if (upper > 0) {
+      const ranks = Array.from({ length: count }, (_, i) => (upper * (i + 1)) / (count + 1));
+      let prev = 0;
+      for (const r of ranks) {
+        if (!(r > prev && r < upper)) {
+          throw new Error(
+            `Cannot allocate ${count} distinct fractional order rank(s) below ${upper}: floating-point precision exhausted.`,
+          );
+        }
+        prev = r;
+      }
+      return ranks;
+    }
+    return Array.from({ length: count }, (_, i) => upper - (count - i) * 100);
+  }
+
+  if (position >= others.length) {
+    const lower = rankOf(others.length - 1);
+    return Array.from({ length: count }, (_, i) => lower + (i + 1) * 100);
+  }
+
+  const lower = rankOf(position - 1);
+  const upper = rankOf(position);
+  if (upper <= lower) {
+    throw new Error(
+      `Cannot allocate ${count} order rank(s) at position ${position}: neighbour ranks are not strictly increasing (${lower} >= ${upper}).`,
+    );
+  }
+
+  const ranks = Array.from(
+    { length: count },
+    (_, i) => lower + ((upper - lower) * (i + 1)) / (count + 1),
+  );
+  let prev = lower;
+  for (const r of ranks) {
+    if (!(r > prev && r < upper)) {
+      throw new Error(
+        `Cannot allocate ${count} distinct fractional order rank(s) between ${lower} and ${upper}: floating-point precision exhausted.`,
+      );
+    }
+    prev = r;
+  }
+  return ranks;
+}
+
 async function mergeAndPatchTaskCustomField(
   client: NiftyPMClient,
   taskId: string,
@@ -131,6 +199,7 @@ async function mergeAndPatchTaskCustomField(
   value: unknown,
 ): Promise<unknown> {
   const task = await client.v3Get<{
+    updatedAt?: string;
     customFields?: Array<{ customFieldId?: string; id?: string; value?: unknown }>;
   }>(`/tasks/${taskId}`, { expand: "customFields" });
 
@@ -156,7 +225,12 @@ async function mergeAndPatchTaskCustomField(
     merged.push({ customFieldId: fieldId, value: nextValue });
   }
 
-  return client.v3Patch(`/tasks/${taskId}`, { customFields: merged });
+  const body: Record<string, unknown> = { customFields: merged };
+  if (task?.updatedAt) {
+    body.expectedUpdatedAt = task.updatedAt;
+  }
+
+  return client.v3Patch(`/tasks/${taskId}`, body);
 }
 
 export function registerTasksTools(server: FastMCP, client: NiftyPMClient, disabledTools: string[] = []) {
@@ -184,6 +258,9 @@ export function registerTasksTools(server: FastMCP, client: NiftyPMClient, disab
     archived_to: z.string().optional().describe("Archived date range end (ISO 8601)"),
     completed_from: z.string().optional().describe("Completed date range start (ISO 8601)"),
     completed_to: z.string().optional().describe("Completed date range end (ISO 8601)"),
+    due_from: z.string().optional().describe("Due date range start (ISO 8601)"),
+    due_to: z.string().optional().describe("Due date range end (ISO 8601)"),
+    expand: z.string().optional().describe("Comma-separated relations to expand (e.g. 'labels,assignees')"),
     project_ids: z.string().optional().describe("Comma-separated project IDs for multi-project filter"),
     assignee_ids: z.array(z.string()).optional().describe("Array of member IDs for multi-assignee filter"),
   });
@@ -485,22 +562,20 @@ export function registerTasksTools(server: FastMCP, client: NiftyPMClient, disab
       description: "Move multiple tasks to a different task group/status (one v3 PATCH per task)",
       parameters: MoveTasksSchema,
       execute: async ({ task_ids, target_task_group_id, position }: z.infer<typeof MoveTasksSchema>) => {
-        let baseOrder: number | undefined;
+        let orders: number[] | undefined;
         if (position !== undefined) {
           const neighbours = await client.v3ListAll<{ id?: string; order?: number | null }>(
             "/tasks",
             { "statusId[eq]": target_task_group_id, sort: "order" },
           );
-          const idSet = new Set(task_ids);
-          const others = neighbours.filter((t) => !t.id || !idSet.has(t.id));
-          baseOrder = computeFractionalOrder(others, "", position);
+          orders = computeBatchFractionalOrders(neighbours, new Set(task_ids), position, task_ids.length);
         }
 
         let offsetIdx = 0;
         const report = await runMultiCall(task_ids, (id) => {
           const body: Record<string, unknown> = { statusId: target_task_group_id };
-          if (baseOrder !== undefined) {
-            body.order = baseOrder + offsetIdx * 0.001;
+          if (orders !== undefined) {
+            body.order = orders[offsetIdx];
             offsetIdx += 1;
           }
           return client.v3Patch(`/tasks/${id}`, body);

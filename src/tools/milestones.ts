@@ -19,6 +19,7 @@ const idSchema = z.string().regex(/^[a-zA-Z0-9_!-]+$/);
 const isListSchema = z.union([z.boolean(), z.enum(["true", "false"])]);
 
 const DATE_NOTE = "The roadmap shows a milestone only when both start_date and end_date are set.";
+const MIN_MILESTONE_SPAN_MS = 2 * 86_400_000;
 
 function parseIsList(value: boolean | string): boolean {
   if (typeof value === "boolean") return value;
@@ -68,10 +69,28 @@ function applyMilestoneDates(
 }
 
 function mapCreateMilestoneBody(params: Record<string, any>): Record<string, any> {
+  const isMilestone = params.is_list !== undefined ? !parseIsList(params.is_list) : true;
+  if (isMilestone) {
+    const start = params.start_date;
+    const end = params.end_date ?? params.due_date;
+    if (!start || !end) {
+      throw new Error(
+        "niftypm_create_milestone: creating a milestone requires both start_date and end_date (or due_date). Pass is_list: true to create a flat list without dates.",
+      );
+    }
+    const startMs = Date.parse(start);
+    const endMs = Date.parse(end);
+    if (!Number.isNaN(startMs) && !Number.isNaN(endMs) && endMs - startMs < MIN_MILESTONE_SPAN_MS) {
+      throw new Error(
+        "niftypm_create_milestone: milestone end_date must be at least 2 days after start_date.",
+      );
+    }
+  }
+
   const body: Record<string, any> = {
     name: params.name,
     projectId: params.project_id,
-    isMilestone: params.is_list !== undefined ? !parseIsList(params.is_list) : true,
+    isMilestone,
   };
   applyMilestoneDates(body, params);
   if (params.description !== undefined) body.description = params.description;
@@ -202,7 +221,7 @@ export function registerMilestonesTools(server: FastMCP, client: NiftyPMClient, 
   if (!disabledTools.includes("niftypm_update_milestone")) {
     server.addTool({
       name: "niftypm_update_milestone",
-      description: `Update an existing milestone. ${DATE_NOTE}`,
+      description: `Update an existing milestone. ${DATE_NOTE} Converting a flat list to a milestone (is_list: false) also requires start_date and end_date at least 2 days apart.`,
       parameters: UpdateMilestoneSchema,
       execute: async ({ milestone_id, ...params }: z.infer<typeof UpdateMilestoneSchema>) => {
         const milestone = await client.v3Patch(`/lists/${milestone_id}`, mapUpdateMilestoneBody(params));
@@ -291,19 +310,30 @@ export function registerMilestonesTools(server: FastMCP, client: NiftyPMClient, 
 
   // Untie tasks from milestone (multi-call on v3)
   const UntieMilestoneTasksSchema = z.object({
-    milestone_id: idSchema.describe("Milestone ID (kept for caller compatibility)"),
+    milestone_id: idSchema.describe("Milestone ID (verified against each task's current listId before untying)"),
     task_ids: z.array(idSchema).min(1).describe("Array of task IDs to untie"),
   });
 
   if (!disabledTools.includes("niftypm_untie_milestone_tasks")) {
     server.addTool({
       name: "niftypm_untie_milestone_tasks",
-      description: "Untie tasks from a milestone (one v3 PATCH per task, reporting each outcome)",
+      description: "Untie tasks from a milestone (verifies current listId then sends one v3 PATCH per task, reporting each outcome)",
       parameters: UntieMilestoneTasksSchema,
-      execute: async ({ task_ids }: z.infer<typeof UntieMilestoneTasksSchema>) => {
-        const report = await runMultiCall(task_ids, (tid) =>
-          client.v3Patch(`/tasks/${tid}`, { listId: null }),
-        );
+      execute: async ({ milestone_id, task_ids }: z.infer<typeof UntieMilestoneTasksSchema>) => {
+        const report = await runMultiCall(task_ids, async (tid) => {
+          const task = await client.v3Get<{ listId?: string | null; updatedAt?: string }>(
+            `/tasks/${tid}`,
+          );
+          if (task?.listId !== milestone_id) {
+            throw new Error(
+              `Task ${tid} is not assigned to milestone ${milestone_id} (current listId: ${task?.listId ?? "none"}).`,
+            );
+          }
+          return client.v3Patch(`/tasks/${tid}`, {
+            listId: null,
+            ...(task.updatedAt ? { expectedUpdatedAt: task.updatedAt } : {}),
+          });
+        });
         return JSON.stringify(report, null, 2);
       },
     });

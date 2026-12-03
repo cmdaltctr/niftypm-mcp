@@ -110,6 +110,7 @@ async function mergeAndPatchProjectCustomField(
   expectedUpdatedAt?: string,
 ): Promise<unknown> {
   const project = await client.v3Get<{
+    updatedAt?: string;
     customFields?: Array<{ customFieldId?: string; id?: string; value?: unknown }>;
   }>(`/projects/${projectId}`, { expand: "customFields" });
 
@@ -136,7 +137,8 @@ async function mergeAndPatchProjectCustomField(
   }
 
   const body: Record<string, unknown> = { customFields: merged };
-  if (expectedUpdatedAt !== undefined) body.expectedUpdatedAt = expectedUpdatedAt;
+  const resolvedExpectedUpdatedAt = expectedUpdatedAt ?? project?.updatedAt;
+  if (resolvedExpectedUpdatedAt !== undefined) body.expectedUpdatedAt = resolvedExpectedUpdatedAt;
   return client.v3Patch(`/projects/${projectId}`, body);
 }
 
@@ -214,6 +216,10 @@ export function registerProjectsTools(server: any, client: NiftyPMClient, disabl
         description: z.string().optional().describe("Project description"),
         archived: z.boolean().optional().describe("Archive or unarchive the project"),
         status: z.string().optional().describe("Deprecated on v3 (rejected; use archived boolean)"),
+        members: z
+          .array(idSchema)
+          .optional()
+          .describe("Not allowed on v3 PATCH; use niftypm_invite_to_project instead"),
         expected_updated_at: z
           .string()
           .optional()

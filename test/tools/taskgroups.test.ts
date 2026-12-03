@@ -255,6 +255,29 @@ describe("registerTaskGroupsTools (v3)", () => {
       expect(parsed.rateLimited).toBe(false);
     });
 
+    it("forwards each task's updatedAt as expectedUpdatedAt when present", async () => {
+      const t1 = { id: "task-1", updatedAt: "2026-06-01T10:00:00.000Z" };
+      const t2 = { id: "task-2" };
+      client.v3ListAll.mockResolvedValueOnce([t1, t2]);
+      client.v3Patch
+        .mockResolvedValueOnce({ id: "task-1", statusId: "tg-2" })
+        .mockResolvedValueOnce({ id: "task-2", statusId: "tg-2" });
+
+      const tool = server.getTool("niftypm_move_taskgroup_tasks")!;
+      await tool.execute({
+        taskgroup_id: "tg-1",
+        target_taskgroup_id: "tg-2",
+      });
+
+      expect(client.v3Patch).toHaveBeenNthCalledWith(1, "/tasks/task-1", {
+        statusId: "tg-2",
+        expectedUpdatedAt: "2026-06-01T10:00:00.000Z",
+      });
+      expect(client.v3Patch).toHaveBeenNthCalledWith(2, "/tasks/task-2", {
+        statusId: "tg-2",
+      });
+    });
+
     it("returns empty report without patching when source task group has no tasks", async () => {
       client.v3ListAll.mockResolvedValueOnce([]);
 

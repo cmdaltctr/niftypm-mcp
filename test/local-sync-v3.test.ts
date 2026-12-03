@@ -262,6 +262,43 @@ describe("v3 mirror parity and ADR-001 fixtures", () => {
     expect(merged[0].story_points).toBe("3");
     expect(merged[1].story_points).toBe(8);
   });
+
+  it("clears stale local subtasks when fresh task has empty subtasks and total_subtasks=0, while preserving partial parent-only fixtures and merging surviving children", () => {
+    const prev: any[] = [
+      {
+        id: "t1",
+        subtasks: [{ id: "sub1", name: "Deleted child", completed: false, local_tag: "x" }],
+        total_subtasks: 1,
+      },
+      {
+        id: "t2",
+        subtasks: [{ id: "sub2", name: "Kept partial child", completed: false, local_tag: "y" }],
+        total_subtasks: 1,
+      },
+      {
+        id: "t3",
+        subtasks: [
+          { id: "sub3a", name: "Old A", completed: false, local_tag: "keep-a" },
+          { id: "sub3b", name: "Deleted B", completed: false, local_tag: "drop-b" },
+        ],
+        total_subtasks: 2,
+      },
+    ];
+    const fresh: any[] = [
+      { id: "t1", subtasks: [], total_subtasks: 0 },
+      { id: "t2", subtasks: [], total_subtasks: 1 },
+      { id: "t3", subtasks: [{ id: "sub3a", name: "Updated A", completed: true }], total_subtasks: 1 },
+    ];
+    const merged = mergeTasks(prev, fresh);
+    expect(merged[0].subtasks).toEqual([]);
+    expect(merged[0].total_subtasks).toBe(0);
+    expect(merged[1].subtasks).toEqual([
+      { id: "sub2", name: "Kept partial child", completed: false, local_tag: "y" },
+    ]);
+    expect(merged[2].subtasks).toEqual([
+      { id: "sub3a", name: "Updated A", completed: true, local_tag: "keep-a" },
+    ]);
+  });
 });
 
 describe("LocalSync v3 mutation interception (spec scenarios)", () => {
@@ -436,5 +473,62 @@ describe("LocalSync v3 mutation interception (spec scenarios)", () => {
     await client.v3Post("/webhooks", { name: "Hook", url: "https://example.com", events: ["task.created"] });
     await Promise.all(pending);
     expect(seenGets).toHaveLength(0);
+  });
+
+  it("resolves projectId from indexed subtask IDs on DELETE /api/v3/tasks/:subtaskId (204 empty body)", async () => {
+    const { filepath } = setupTempMirror();
+    const seeded = JSON.parse(readFileSync(filepath, "utf-8"));
+    seeded.tasks[0].subtasks = [{ id: "sub999", name: "Child to delete", completed: false }];
+    seeded.tasks[0].total_subtasks = 1;
+    writeFileSync(filepath, JSON.stringify(seeded, null, 2));
+
+    const seenGets: string[] = [];
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (input: string | URL, init: RequestInit = {}) => {
+        const url = new URL(String(input));
+        if ((init.method || "GET") === "DELETE") {
+          return new Response(null, { status: 204 });
+        }
+        seenGets.push(`${url.pathname}${url.search}`);
+        if (url.pathname === "/api/v3/tasks") {
+          return Response.json({
+            data: [
+              { id: "task123", name: "Existing", projectId: "proj456", statusId: "st1", listId: "ls1", labels: ["lb1"] },
+            ],
+            hasMore: false,
+            nextCursor: null,
+          });
+        }
+        if (url.pathname === "/api/v3/labels") {
+          return Response.json({ data: [{ id: "lb1", name: "bug", color: "#ff0000" }], hasMore: false, nextCursor: null });
+        }
+        if (url.pathname === "/api/v3/statuses") {
+          return Response.json({ data: [{ id: "st1", name: "Todo", order: 1, projectId: "proj456" }], hasMore: false, nextCursor: null });
+        }
+        if (url.pathname === "/api/v3/lists") {
+          return Response.json({ data: [{ id: "ls1", name: "M1", end: "2030-01-01", isMilestone: true, projectId: "proj456" }], hasMore: false, nextCursor: null });
+        }
+        throw new Error(`Unexpected GET ${url.pathname}`);
+      }),
+    );
+
+    const client = makeClient();
+    const sync = new LocalSync(client);
+    sync.discover();
+    const pending: Promise<void>[] = [];
+    client.onMutation = (entry) => {
+      const p = sync.onMutation(entry);
+      pending.push(p);
+      return p;
+    };
+
+    await client.v3Delete("/tasks/sub999");
+    await Promise.all(pending);
+
+    expect(seenGets.some((g) => g.startsWith("/api/v3/tasks?projectId=proj456"))).toBe(true);
+    const written = JSON.parse(readFileSync(filepath, "utf-8"));
+    expect(written.tasks[0].subtasks).toEqual([]);
+    expect(written.tasks[0].total_subtasks).toBe(0);
   });
 });

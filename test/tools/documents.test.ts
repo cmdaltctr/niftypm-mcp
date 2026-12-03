@@ -296,8 +296,59 @@ describe("registerDocumentsTools (v3)", () => {
       });
     });
 
-    it("stops multi-call update at the first 429 rate-limit error", async () => {
+    it("rethrows 409 stale_write from metadata PATCH before running any body op", async () => {
       client.v3Patch.mockRejectedValueOnce(
+        new NiftyPMV3Error(
+          "NiftyPM API error (409) [stale_write]: Conflict. Read the record again and repeat the change.",
+          409,
+          "stale_write",
+        ),
+      );
+      const tool = server.getTool("niftypm_update_document")!;
+
+      await expect(
+        tool.execute(
+          tool.parameters.parse({
+            document_id: "doc-1",
+            name: "New Title",
+            expected_updated_at: "2026-05-31T12:00:00.000Z",
+            content: "Appended paragraph.",
+          }),
+        ),
+      ).rejects.toThrow(/stale_write.*Read the record again/i);
+
+      expect(client.v3Patch).toHaveBeenCalledTimes(1);
+      expect(client.v3Post).not.toHaveBeenCalled();
+    });
+
+    it("rethrows 429 rate_limited from metadata PATCH before running any body op", async () => {
+      client.v3Patch.mockRejectedValueOnce(
+        new NiftyPMV3Error(
+          "NiftyPM API error (429) [rate_limited]: Too Many Requests. Rate limited; retry after 600 seconds.",
+          429,
+          "rate_limited",
+          600,
+        ),
+      );
+      const tool = server.getTool("niftypm_update_document")!;
+
+      await expect(
+        tool.execute(
+          tool.parameters.parse({
+            document_id: "doc-1",
+            name: "New Title",
+            content: "Appended paragraph.",
+          }),
+        ),
+      ).rejects.toThrow(/rate_limited.*600/i);
+
+      expect(client.v3Patch).toHaveBeenCalledTimes(1);
+      expect(client.v3Post).not.toHaveBeenCalled();
+    });
+
+    it("stops multi-call body ops at the first 429 rate-limit error after metadata succeeds", async () => {
+      client.v3Patch.mockResolvedValueOnce({ id: "doc-1", name: "New Title" });
+      client.v3Post.mockRejectedValueOnce(
         new NiftyPMV3Error(
           "NiftyPM API error (429) [rate_limited]: Too Many Requests. Rate limited; retry after 600 seconds.",
           429,
@@ -311,19 +362,54 @@ describe("registerDocumentsTools (v3)", () => {
         tool.parameters.parse({
           document_id: "doc-1",
           name: "New Title",
+          find: "old",
+          replace: "new",
           content: "Appended paragraph.",
         }),
       );
 
       expect(client.v3Patch).toHaveBeenCalledTimes(1);
-      expect(client.v3Post).not.toHaveBeenCalled();
+      expect(client.v3Post).toHaveBeenCalledTimes(1);
       const report = JSON.parse(raw);
       expect(report.rateLimited).toBe(true);
-      expect(report.succeeded).toEqual([]);
+      expect(report.succeeded).toEqual([
+        { item: "metadata", result: { id: "doc-1", name: "New Title" } },
+      ]);
       expect(report.failed).toHaveLength(2);
-      expect(report.failed[0].item).toBe("metadata");
+      expect(report.failed[0].item).toBe("edit-text");
       expect(report.failed[1].item).toBe("append");
       expect(report.failed[0].error).toContain("600");
+    });
+
+    it("rejects expected_updated_at on body-only append before calling API", async () => {
+      const tool = server.getTool("niftypm_update_document")!;
+      await expect(
+        tool.execute(
+          tool.parameters.parse({
+            document_id: "doc-1",
+            content: "Appended paragraph.",
+            expected_updated_at: "2026-05-31T12:00:00.000Z",
+          }),
+        ),
+      ).rejects.toThrow(/expected_updated_at/i);
+      expect(client.v3Patch).not.toHaveBeenCalled();
+      expect(client.v3Post).not.toHaveBeenCalled();
+    });
+
+    it("rejects expected_updated_at on body-only edit-text before calling API", async () => {
+      const tool = server.getTool("niftypm_update_document")!;
+      await expect(
+        tool.execute(
+          tool.parameters.parse({
+            document_id: "doc-1",
+            find: "old",
+            replace: "new",
+            expected_updated_at: "2026-05-31T12:00:00.000Z",
+          }),
+        ),
+      ).rejects.toThrow(/expected_updated_at/i);
+      expect(client.v3Patch).not.toHaveBeenCalled();
+      expect(client.v3Post).not.toHaveBeenCalled();
     });
 
     it("rejects find without replace before calling API", async () => {

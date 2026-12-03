@@ -38,11 +38,16 @@ function mapCreateDocumentBody(params: Record<string, any>): Record<string, any>
   return body;
 }
 
-function buildUpdateDocumentOps(
+interface UpdateDocumentPlan {
+  metadata?: Record<string, unknown>;
+  bodyOps: Array<{ step: string; run: () => Promise<unknown> }>;
+}
+
+function buildUpdateDocumentPlan(
   client: NiftyPMClient,
   documentId: string,
   params: Record<string, any>,
-): Array<{ step: string; run: () => Promise<unknown> }> {
+): UpdateDocumentPlan {
   const hasFind = params.find !== undefined;
   const hasReplace = params.replace !== undefined;
   const hasEditOptions =
@@ -69,18 +74,17 @@ function buildUpdateDocumentOps(
   if (params.locked !== undefined) meta.locked = params.locked;
   if (params.archived !== undefined) meta.archived = params.archived;
   const hasMetadata = Object.keys(meta).length > 0;
+
+  if (!hasMetadata && params.expected_updated_at !== undefined) {
+    throw new Error(
+      "niftypm_update_document: 'expected_updated_at' requires at least one metadata field (name/title, description, locked, archived); v3 /append and /edit-text do not support optimistic concurrency checks.",
+    );
+  }
   if (hasMetadata && params.expected_updated_at !== undefined) {
     meta.expectedUpdatedAt = params.expected_updated_at;
   }
 
-  const ops: Array<{ step: string; run: () => Promise<unknown> }> = [];
-
-  if (hasMetadata) {
-    ops.push({
-      step: "metadata",
-      run: () => client.v3Patch(`/documents/${documentId}`, meta),
-    });
-  }
+  const bodyOps: Array<{ step: string; run: () => Promise<unknown> }> = [];
 
   if (hasFind && hasReplace) {
     const editBody: Record<string, unknown> = {
@@ -92,26 +96,29 @@ function buildUpdateDocumentOps(
     if (params.anchor_after !== undefined) editBody.anchorAfter = params.anchor_after;
     if (params.replace_all !== undefined) editBody.replaceAll = params.replace_all;
 
-    ops.push({
+    bodyOps.push({
       step: "edit-text",
       run: () => client.v3Post(`/documents/${documentId}/edit-text`, editBody),
     });
   }
 
   if (params.content !== undefined) {
-    ops.push({
+    bodyOps.push({
       step: "append",
       run: () => client.v3Post(`/documents/${documentId}/append`, { content: params.content }),
     });
   }
 
-  if (ops.length === 0) {
+  if (!hasMetadata && bodyOps.length === 0) {
     throw new Error(
       "niftypm_update_document: provide at least one metadata field (name/title, description, locked, archived), content to append, or find and replace to edit.",
     );
   }
 
-  return ops;
+  return {
+    metadata: hasMetadata ? meta : undefined,
+    bodyOps,
+  };
 }
 
 export function registerDocumentsTools(server: any, client: NiftyPMClient, disabledTools: string[] = []) {
@@ -215,15 +222,32 @@ export function registerDocumentsTools(server: any, client: NiftyPMClient, disab
       replace_all: z.boolean().optional().describe("Replace every occurrence of find"),
     }),
     execute: async ({ document_id, ...params }: any) => {
-      const ops = buildUpdateDocumentOps(client, document_id, params);
-      if (ops.length === 1) {
-        const result = await ops[0].run();
+      const { metadata, bodyOps } = buildUpdateDocumentPlan(client, document_id, params);
+
+      if (metadata && bodyOps.length === 0) {
+        const result = await client.v3Patch(`/documents/${document_id}`, metadata);
         return JSON.stringify(result, null, 2);
       }
-      const report = await runMultiCall(ops, (op) => op.run());
+
+      if (!metadata && bodyOps.length === 1) {
+        const result = await bodyOps[0].run();
+        return JSON.stringify(result, null, 2);
+      }
+
+      const succeeded: Array<{ item: string; result: unknown }> = [];
+      if (metadata) {
+        // Execute metadata PATCH before body ops so 409 stale_write or 429 aborts without mutating body content.
+        const metaResult = await client.v3Patch(`/documents/${document_id}`, metadata);
+        succeeded.push({ item: "metadata", result: metaResult });
+      }
+
+      const report = await runMultiCall(bodyOps, (op) => op.run());
       return JSON.stringify(
         {
-          succeeded: report.succeeded.map(({ item, result }) => ({ item: item.step, result })),
+          succeeded: [
+            ...succeeded,
+            ...report.succeeded.map(({ item, result }) => ({ item: item.step, result })),
+          ],
           failed: report.failed.map(({ item, error }) => ({ item: item.step, error })),
           rateLimited: report.rateLimited,
         },

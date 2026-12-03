@@ -72,12 +72,21 @@ export class LocalSync {
       owners.delete(projectId);
       if (owners.size === 0) this.entityIdMap.delete(id);
     }
+    const addOwner = (id: unknown): void => {
+      if (!validId(id)) return;
+      const owners = this.entityIdMap.get(id) ?? new Set<string>();
+      owners.add(projectId);
+      this.entityIdMap.set(id, owners);
+    };
     for (const section of [data.tasks, data.task_lists, data.milestones, data.labels]) {
       for (const row of section) {
-        if (!validId(row.id)) continue;
-        const owners = this.entityIdMap.get(row.id) ?? new Set<string>();
-        owners.add(projectId);
-        this.entityIdMap.set(row.id, owners);
+        addOwner(row.id);
+      }
+    }
+    for (const task of data.tasks) {
+      if (!Array.isArray(task.subtasks)) continue;
+      for (const sub of task.subtasks) {
+        if (isRecord(sub)) addOwner(sub.id);
       }
     }
   }

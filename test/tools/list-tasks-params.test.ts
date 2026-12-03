@@ -28,6 +28,9 @@ describe("niftypm_list_tasks — v3 query mapping & unsupported legacy inputs", 
       archived_to: "2026-12-31T00:00:00.000Z",
       completed_from: "2026-02-01T00:00:00.000Z",
       completed_to: "2026-11-30T00:00:00.000Z",
+      due_from: "2026-03-01T00:00:00.000Z",
+      due_to: "2026-09-30T00:00:00.000Z",
+      expand: "labels,assignees",
       sort: "-updatedAt",
       limit: 150,
       cursor: "cur_next",
@@ -41,9 +44,28 @@ describe("niftypm_list_tasks — v3 query mapping & unsupported legacy inputs", 
       "archivedAt[lte]": "2026-12-31T00:00:00.000Z",
       "completedAt[gte]": "2026-02-01T00:00:00.000Z",
       "completedAt[lte]": "2026-11-30T00:00:00.000Z",
+      "dueAt[gte]": "2026-03-01T00:00:00.000Z",
+      "dueAt[lte]": "2026-09-30T00:00:00.000Z",
+      expand: "labels,assignees",
       sort: "-updatedAt",
       limit: 150,
       cursor: "cur_next",
+    });
+  });
+
+  it("maps expand, due_from, and due_to individually to v3 query params", async () => {
+    const tool = server.getTool("niftypm_list_tasks")!;
+    const parsed = tool.parameters.parse({
+      expand: "labels,assignees",
+      due_from: "2026-05-01T00:00:00.000Z",
+      due_to: "2026-05-31T23:59:59.000Z",
+    });
+    await tool.execute(parsed);
+
+    expect(client.v3List).toHaveBeenCalledWith("/tasks", {
+      expand: "labels,assignees",
+      "dueAt[gte]": "2026-05-01T00:00:00.000Z",
+      "dueAt[lte]": "2026-05-31T23:59:59.000Z",
     });
   });
 

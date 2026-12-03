@@ -42,8 +42,13 @@ def extract_rows(collection):
     """Accept either a bare list of rows or a v3 { data, hasMore, nextCursor } envelope."""
     if isinstance(collection, list):
         return collection
-    if isinstance(collection, dict) and isinstance(collection.get("data"), list):
-        return collection["data"]
+    if isinstance(collection, dict):
+        if collection.get("hasMore") is True:
+            raise ValueError(
+                "Incomplete v3 collection envelope (hasMore=true): paginate all pages before running reverse-sync.py"
+            )
+        if isinstance(collection.get("data"), list):
+            return collection["data"]
     return []
 
 

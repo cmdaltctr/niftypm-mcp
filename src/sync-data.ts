@@ -352,6 +352,8 @@ export function mergeTasks(previous: ProjectJsonTask[], fresh: ProjectJsonTask[]
         const prevSub = isRecord(sub) && typeof sub.id === "string" ? oldSubs.get(sub.id) : undefined;
         return prevSub ? { ...prevSub, ...sub } : sub;
       });
+    } else if (Array.isArray(task.subtasks) && task.subtasks.length === 0 && task.total_subtasks === 0) {
+      subtasks = [];
     }
 
     return {

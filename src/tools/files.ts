@@ -85,8 +85,14 @@ export function registerFilesTools(server: any, client: NiftyPMClient, disabledT
       folder_id: idSchema.optional().describe("Folder ID"),
       folder_stack: z.array(z.string()).optional().describe("Deprecated on v3 (rejected; use folder_id)"),
     }).refine(
-      (params) => params.project_id || params.task_id || params.doc_id || params.document_id || params.message_id,
-      "At least one target identifier is required: project_id, task_id, doc_id, document_id, or message_id"
+      (params) =>
+        params.project_id ||
+        params.task_id ||
+        params.doc_id ||
+        params.document_id ||
+        params.message_id ||
+        params.folder_id,
+      "At least one target identifier is required: project_id, task_id, doc_id, document_id, message_id, or folder_id",
     ),
     execute: async ({ files, ...params }: any) => {
       assertSupportedInputs(params, UNSUPPORTED_UPLOAD_FILE_INPUTS, "niftypm_upload_files");

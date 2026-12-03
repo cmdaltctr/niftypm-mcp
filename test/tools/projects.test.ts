@@ -226,12 +226,15 @@ describe("registerProjectsTools (v3)", () => {
       expect(client.v3Patch).not.toHaveBeenCalled();
     });
 
-    it("rejects whole-set members on PATCH without calling API", async () => {
+    it("rejects whole-set members on PATCH through schema parse without calling API", async () => {
+      const tool = server.getTool("niftypm_update_project")!;
       await expect(
-        server.getTool("niftypm_update_project")!.execute({
-          project_id: "proj-1",
-          members: ["m-1"],
-        }),
+        tool.execute(
+          tool.parameters.parse({
+            project_id: "proj-1",
+            members: ["m-1"],
+          }),
+        ),
       ).rejects.toThrow(/members/i);
       expect(client.v3Patch).not.toHaveBeenCalled();
     });
@@ -469,6 +472,45 @@ describe("registerProjectsTools (v3)", () => {
           { customFieldId: "field-a", value: "1" },
           { customFieldId: "field-b", value: "" },
         ],
+      });
+    });
+
+    it("forwards project.updatedAt as expectedUpdatedAt when caller omits expected_updated_at", async () => {
+      client.v3Get.mockResolvedValueOnce({
+        id: "proj-1",
+        updatedAt: "2026-05-10T08:00:00.000Z",
+        customFields: [{ customFieldId: "field-a", value: "old" }],
+      });
+
+      await server.getTool("niftypm_update_project_field")!.execute({
+        project_id: "proj-1",
+        field_id: "field-a",
+        value: "new",
+      });
+
+      expect(client.v3Patch).toHaveBeenCalledWith("/projects/proj-1", {
+        customFields: [{ customFieldId: "field-a", value: "new" }],
+        expectedUpdatedAt: "2026-05-10T08:00:00.000Z",
+      });
+    });
+
+    it("prefers caller expected_updated_at over project.updatedAt when both are present", async () => {
+      client.v3Get.mockResolvedValueOnce({
+        id: "proj-1",
+        updatedAt: "2026-05-10T08:00:00.000Z",
+        customFields: [{ customFieldId: "field-a", value: "old" }],
+      });
+
+      await server.getTool("niftypm_update_project_field")!.execute({
+        project_id: "proj-1",
+        field_id: "field-a",
+        value: "new",
+        expected_updated_at: "2026-05-09T00:00:00.000Z",
+      });
+
+      expect(client.v3Patch).toHaveBeenCalledWith("/projects/proj-1", {
+        customFields: [{ customFieldId: "field-a", value: "new" }],
+        expectedUpdatedAt: "2026-05-09T00:00:00.000Z",
       });
     });
   });

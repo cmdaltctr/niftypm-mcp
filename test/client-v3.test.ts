@@ -67,6 +67,26 @@ describe("NiftyPMClient v3 request layer", () => {
       );
     });
 
+    it("v3Get serializes array query params as comma-separated lists and skips nullish/empty arrays", async () => {
+      const fetchSpy = vi
+        .spyOn(globalThis, "fetch")
+        .mockResolvedValue(jsonResponse({ data: [], hasMore: false, nextCursor: null }));
+
+      await client.v3Get("/tasks", {
+        expand: ["labels", null, "assignees", undefined],
+        empty: [],
+        allNullish: [null, undefined],
+        projectId: "p1",
+      });
+
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const url = new URL(String(fetchSpy.mock.calls[0][0]));
+      expect(url.searchParams.getAll("expand")).toEqual(["labels,assignees"]);
+      expect(url.searchParams.has("empty")).toBe(false);
+      expect(url.searchParams.has("allNullish")).toBe(false);
+      expect(url.searchParams.get("projectId")).toBe("p1");
+    });
+
     it("v3Patch sends PATCH with JSON body to /api/v3", async () => {
       const fetchSpy = vi
         .spyOn(globalThis, "fetch")

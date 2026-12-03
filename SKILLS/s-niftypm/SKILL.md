@@ -207,7 +207,12 @@ for each label in plan.labels:
 niftypm_list_taskgroups(project_id)  // reconcile defaults in data[] (Rule 0a)
 niftypm_list_milestones(project_id)  // returns both milestones (isMilestone: true) and flat lists (isMilestone: false)
 for each list in plan.task_lists:    resp = niftypm_create_taskgroup(...)  → write resp.id back
-for each ms in plan.milestones:      resp = niftypm_create_milestone(name, project_id, start_date=ms.start, end_date=ms.due, description)  → write resp.id back
+for each ms in plan.milestones:
+    // For M0 or any entry with null dates, pass is_list=true to create a flat list; keep default is_list=false for milestones with dates
+    if ms.start == null && ms.due == null:
+        resp = niftypm_create_milestone(name, project_id, description, is_list=true)  → write resp.id back
+    else:
+        resp = niftypm_create_milestone(name, project_id, start_date=ms.start, end_date=ms.due, description)  → write resp.id back
 for each task in plan.tasks:
     resolve label names → IDs, task_list name → ID, milestone name → ID
     resp = niftypm_create_task(name, task_group_id, description, labels, story_points, due_date, milestone_id)

@@ -140,6 +140,29 @@ describe("registerFilesTools (v3)", () => {
       expect(client.v3Post).not.toHaveBeenCalled();
     });
 
+    it("accepts folder_id as the sole target identifier", async () => {
+      client.v3Post.mockResolvedValueOnce({ id: "file-9", name: "spec.txt" });
+      const tool = server.getTool("niftypm_upload_files")!;
+
+      const raw = await tool.execute(
+        tool.parameters.parse({
+          files: [{ filename: "spec.txt", content_base64: btoa("spec") }],
+          folder_id: "folder-99",
+        }),
+      );
+
+      expect(client.v3Post).toHaveBeenCalledWith("/files/create-from-content", {
+        name: "spec.txt",
+        contentBase64: btoa("spec"),
+        folderId: "folder-99",
+      });
+      expect(JSON.parse(raw)).toEqual({
+        succeeded: [{ item: "spec.txt", result: { id: "file-9", name: "spec.txt" } }],
+        failed: [],
+        rateLimited: false,
+      });
+    });
+
     it("rejects upload params without a target identifier", () => {
       const tool = server.getTool("niftypm_upload_files")!;
       expect(() =>

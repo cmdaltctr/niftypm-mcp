@@ -188,11 +188,14 @@ export function registerTaskGroupsTools(server: FastMCP, client: NiftyPMClient, 
       description: "Move all tasks from one task group to another (one v3 PATCH per task, reporting each outcome)",
       parameters: MoveTaskGroupTasksSchema,
       execute: async ({ taskgroup_id, target_taskgroup_id }: z.infer<typeof MoveTaskGroupTasksSchema>) => {
-        const tasks = await client.v3ListAll<{ id: string }>("/tasks", {
+        const tasks = await client.v3ListAll<{ id: string; updatedAt?: string }>("/tasks", {
           "statusId[eq]": taskgroup_id,
         });
         const report = await runMultiCall(tasks, (task) =>
-          client.v3Patch(`/tasks/${task.id}`, { statusId: target_taskgroup_id }),
+          client.v3Patch(`/tasks/${task.id}`, {
+            statusId: target_taskgroup_id,
+            ...(task.updatedAt ? { expectedUpdatedAt: task.updatedAt } : {}),
+          }),
         );
         return JSON.stringify(report, null, 2);
       },
