@@ -30,7 +30,7 @@ Interactive wizard that creates a local JSON snapshot of a NiftyPM project.
 
 1. Reads the complete, validated project list.
 2. Prompts you to select a project.
-3. Fetches complete legacy collections for the snapshot.
+3. Fetches complete v3 collections for the snapshot.
 4. Transforms the data into a local mirror.
 5. Creates `niftypm/<project-name>.json` through an atomic rename.
 
@@ -124,8 +124,8 @@ The opt-in applies to Node stdio, Node HTTP and direct CLI tool invocations. Clo
 ### How it works
 
 1. With consent, discovery validates `niftypm/*.json` and binds each project to one file.
-2. Successful POST, PUT and DELETE requests notify the mutation callback; GET requests do not.
-3. Supported legacy endpoints identify tasks, task lists, milestones, labels or project metadata.
+2. Successful POST, PUT, PATCH and DELETE requests notify the mutation callback; GET requests do not.
+3. Supported v3 endpoints (`/api/v3/tasks`, `/statuses`, `/lists`, `/labels`, `/projects`) and legacy endpoints identify tasks, task lists, milestones, labels or project metadata.
 4. Agreeing request, response and cached ownership evidence selects the project; conflicts or ambiguous ownership skip sync.
 5. The per-file queue covers reading, fetching, validation and writing.
 6. Complete validated fetches prepare only the affected section, with supporting reads for task references.
@@ -158,7 +158,7 @@ NIFTYPM_AUTO_SYNC=true niftypm-mcp niftypm_update_task --task_id "task123" --nam
 - Missing mirror files leave automatic sync inactive silently. Invalid mirrors are skipped with safe diagnostics.
 - Duplicate project IDs disable automatic writes for that project. Manual `sync` can explicitly select one duplicate file; only that file changes. Automatic writes remain disabled for the duplicate binding.
 - Shared workspace labels need explicit, agreeing project evidence when several mirrors own the same label ID. Ambiguous mutations skip sync.
-- Unsupported endpoints and internal-API mutations skip local sync.
+- Unsupported endpoints (such as `/api/v3/webhooks`) skip local sync.
 - Mirror failures produce safe stderr diagnostics while retaining the successful cloud result. A direct CLI call keeps exit code 0.
 - Server requests return without awaiting background sync. Opted-in CLI calls print the cloud result, then await pending mirror work before exit.
 
@@ -208,21 +208,22 @@ Run **one writer process per mirror**. The queue serialises only writers using t
 }
 ```
 
-Mirrors keep legacy `/api/v1.0/tasks` top-level semantics. The regression fixture retains 48 parent tasks and 53 nested local children. A v3 flat task collection would mix those into 101 records. New snapshots do not fetch child details. Legacy string story estimates remain strings; finite numbers and null estimates are also accepted.
+Mirrors preserve the legacy top-level task layout even though data now comes from NiftyPM API v3 (`GET /api/v3/tasks?projectId=X&expand=labels,assignees`). Rows carrying `parentTaskId` are nested under their parent task's `subtasks` array rather than added as top-level tasks, so the mirror stays structured around top-level parents and nested children. Legacy string story estimates remain strings when v3 returns `null`; finite numbers and null estimates are also accepted.
 
 Labels and members are fetched at workspace scope without a project filter. Full snapshots select labels referenced by project tasks.
 
-Collection reads validate endpoint-specific wrappers:
+Collection reads validate the v3 cursor-paginated envelope (`{ data, hasMore, nextCursor }`) using `limit=200`:
 
-| Collection | Accepted response | Completion |
+| Collection | v3 Endpoint | Notes |
 | --- | --- | --- |
-| Tasks | `{ tasks, hasMore }` | Required boolean `hasMore` |
-| Projects | `{ projects, hasMore }` or `{ items, hasMore }` | Required boolean `hasMore` |
-| Milestones | `{ items, hasMore }` | Required boolean `hasMore`; both variants fetched |
-| Labels, task groups | `{ items }`, optionally with `hasMore` | Boolean flag if present; otherwise a short page |
-| Members | Bare unpaginated array or `{ items, has_more: false }` | Sole bare-array exception; continuation is unsupported |
+| Tasks | `GET /api/v3/tasks` | Filtered by `projectId`; passes `expand=labels,assignees`; nests rows with `parentTaskId` under parent `subtasks` |
+| Projects | `GET /api/v3/projects` | Workspace-scoped project list (`init` selection and metadata) |
+| Milestones and lists | `GET /api/v3/lists` | Filtered by `projectId`; returns both milestones (`isMilestone: true`) and plain lists in one collection |
+| Task lists (statuses) | `GET /api/v3/statuses` | Filtered by `projectId` |
+| Labels | `GET /api/v3/labels` | Workspace-scoped; full snapshots retain labels referenced by project tasks |
+| Members | `GET /api/v3/members` | Workspace-scoped |
 
-Other bare API arrays, mixed collection keys and invalid records are rejected. Paginated reads use limit 100 and advance offset by returned row count. Repeated IDs, failed later pages or empty pages claiming more results reject the whole update.
+Invalid records, foreign-project rows, repeated IDs, failed later pages or broken cursor loops reject the whole update and leave the existing mirror untouched.
 
 See the [Workflow Guide](workflow.md) for the JSON planning workflow.
 
@@ -231,5 +232,6 @@ See the [Workflow Guide](workflow.md) for the JSON planning workflow.
 - [Workflow Guide](workflow.md): JSON planning and reverse sync
 - [Configuration Guide](configuration.md): credentials and transport
 - [Tool Guide](tools.md): available MCP tools
+- [ADR-002](../adr/002-migrate-to-niftypm-api-v3.md): NiftyPM API v3 migration decision
 - [TDR-002](../tdr/002-safe-local-mirror-sync.md): mirror clobbering diagnosis and regression evidence
 - [TDR-001](../tdr/001-legacy-document-read-403.md): the separate v3 document-read fix

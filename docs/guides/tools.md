@@ -132,7 +132,7 @@ Uses NiftyPM API v3 (`/api/v3/chats`).
 
 ### Checklists
 
-Uses public NiftyPM API v3 (`/api/v3/checklists` and `/api/v3/checklist-items`) with your standard API token or OAuth fallback. No separate browser team token is required after v3 cut-over. `niftypm_get_checklist` performs two reads (checklist plus items filtered by `checklistId[eq]`), and `niftypm_create_checklist_items` sends one `POST` per item with per-item reporting.
+Uses public NiftyPM API v3 (`/api/v3/checklists` and `/api/v3/checklist-items`) with your standard API token or OAuth fallback. No separate browser team token is required in v3.0.0. `niftypm_get_checklist` performs two reads (checklist plus items filtered by `checklistId[eq]`), and `niftypm_create_checklist_items` sends one `POST` per item with per-item reporting.
 
 | Tool | Purpose |
 | --- | --- |

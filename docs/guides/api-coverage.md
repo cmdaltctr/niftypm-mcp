@@ -11,7 +11,7 @@ The server registers **125 MCP tools** across 21 domains:
 - **1 unversioned OAuth helper:** `niftypm_refresh_token` (`POST /oauth/token`).
 - **23 legacy-only tools:** 17 tools on legacy `/api/v1.0` (which stops serving on 1 September 2027) and 6 folder tools on legacy `/api/v2.0/folders`, kept because v3 has no direct counterpart.
 
-All 8 checklist tools moved from the private `api.niftypm.com` endpoint to public v3 `/checklists` and `/checklist-items`, removing the browser team-token requirement at cut-over.
+All 8 checklist tools moved from the private `api.niftypm.com` endpoint to public v3 `/checklists` and `/checklist-items`, removing the browser team-token requirement in v3.0.0.
 
 ## Domain coverage table
 

@@ -130,7 +130,7 @@ For OpenCode or local setups, you may store credentials in `.secrets/` files ins
 .secrets/refresh_token    (fallback)
 ```
 
-Checklist tools now call the public v3 `/checklists` and `/checklist-items` endpoints using your standard API token (or OAuth fallback). No separate browser team token is required after v3 cut-over.
+Checklist tools now call the public v3 `/checklists` and `/checklist-items` endpoints using your standard API token (or OAuth fallback). No separate browser team token is required in v3.0.0.
 
 The UI configurator remains the easiest path because it generates a complete `.env` by copy-paste and download. See [Configuration and Deployment](docs/guides/configuration.md) for deployment details.
 
@@ -280,7 +280,7 @@ Create a related subtask by passing the parent task ID as `task_id`:
 2. **Cursor pagination:** Migrated list tools accept `cursor` (from `nextCursor`) and `limit` (1 to 200, default 50). Supplying a non-zero `offset` returns an error directing callers to use `cursor`.
 3. **Document writes on v3:** `niftypm_create_document` accepts Markdown text in `content`. `niftypm_update_document` updates metadata via `PATCH` and updates body text via `/edit-text` (`find` and `replace`) or `/append` (`content`). Legacy v1.0 tools (`niftypm_create_personal_document`, `niftypm_change_document`) keep their legacy contracts.
 4. **Concurrency, idempotency, and error handling:** Update tools accept optional `expected_updated_at` (`409 stale_write` on conflict). Every v3 `POST` sends an `Idempotency-Key` UUID header and retries once on network error or `500`/`502`/`503`/`504`. Errors parse RFC 7807 problem details, and `429` responses report the `Retry-After` wait without retrying.
-5. **Checklist credentials:** Checklist tools now call public v3 `/checklists` and `/checklist-items`. Legacy team-token settings (`NIFTYPM_TEAM_TOKEN` / `.secrets/team_token`) are removed after v3 cut-over; see the [Migration Guide](docs/guides/migration.md) for upgrade and rollback steps.
+5. **Checklist credentials:** Checklist tools now call public v3 `/checklists` and `/checklist-items`. Legacy team-token settings (`NIFTYPM_TEAM_TOKEN` / `.secrets/team_token`) were removed in v3.0.0; see the [Migration Guide](docs/guides/migration.md) for upgrade and rollback steps.
 6. **Opt-in mirror sync:** Automatic mirror sync remains off by default. Establish one writer per mirror before enabling `NIFTYPM_AUTO_SYNC=true`. Mirror sync fetches from v3 while keeping legacy top-level task layout and string story estimates where v3 returns `null`.
 
 See [ADR-002](docs/adr/002-migrate-to-niftypm-api-v3.md) for the v3 migration decision, [ADR-001](docs/adr/001-v3-document-access-and-safe-mirror-sync.md) for document reads and mirror safety, [TDR-001](docs/tdr/001-legacy-document-read-403.md) for the legacy document diagnosis, and [TDR-002](docs/tdr/002-safe-local-mirror-sync.md) for mirror safeguards. Read the [Migration Guide](docs/guides/migration.md) before upgrading to `3.0.0`.

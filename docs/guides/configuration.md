@@ -19,9 +19,9 @@ The server supports two auth modes, tried in this order:
 | `NIFTYPM_ACCESS_TOKEN` | Fallback | OAuth bearer token used for NiftyPM API requests. |
 | `NIFTYPM_REFRESH_TOKEN` | Fallback | OAuth refresh token for automatic `401` recovery. Required for stable connections in fallback mode. |
 
-### Legacy checklist credential (removed at v3 cut-over)
+### Legacy checklist credential (removed in v3.0.0)
 
-Versions prior to `3.0.0` required a browser team token (`NIFTYPM_TEAM_TOKEN` or `.secrets/team_token`) for checklist writes against the private `api.niftypm.com` API. Checklist tools now use the public v3 `/api/v3/checklists` and `/api/v3/checklist-items` endpoints with your standard API token. You no longer need to configure `NIFTYPM_TEAM_TOKEN` or `.secrets/team_token`; see [Migration Guide](migration.md) for safe removal after cut-over.
+Versions prior to `3.0.0` required a browser team token (`NIFTYPM_TEAM_TOKEN` or `.secrets/team_token`) for checklist writes against the private `api.niftypm.com` API. Checklist tools now use the public v3 `/api/v3/checklists` and `/api/v3/checklist-items` endpoints with your standard API token. `NIFTYPM_TEAM_TOKEN` and `.secrets/team_token` are no longer loaded in `3.0.0`; see [Migration Guide](migration.md) for upgrade and rollback steps.
 
 ## How to get an API token (recommended)
 
