@@ -1,5 +1,8 @@
 # NiftyPM MCP Server
 
+> [!IMPORTANT]
+> **Legacy API disclaimer (until 1 September 2027):** This server runs on NiftyPM API v3 for 101 of 125 tools (including all checklists and local mirror sync) using a single `NIFTYPM_API_TOKEN`. The remaining 23 tools have no v3 endpoint yet (17 on `/api/v1.0` and 6 folder tools on `/api/v2.0/folders`) and stay enabled on the same token until NiftyPM retires v1.0 on **1 September 2027**. Each legacy tool notes this in its description. See [API Coverage](docs/guides/api-coverage.md#legacy-only-tools-retiring-1-september-2027) for the full list, or disable them via `ENABLE_*` and `DISABLED_TOOLS`.
+
 A [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server for the [NiftyPM](https://niftypm.com) project management API, built on NiftyPM API v3 with safe local mirror sync.
 
 AI assistants can manage projects, tasks, checklists, documents, and other workspace resources through 125 typed MCP tools. Of those, 101 tools (99 migrated tools plus 2 existing document reads) and local mirror sync call `/api/v3`, 1 OAuth helper calls the unversioned `/oauth/token` endpoint, and 23 legacy-only tools with no v3 counterpart remain on `/api/v1.0` (17 tools) or `/api/v2.0` (6 folder tools). Local mirrors keep their existing JSON layout with validated fetches, backups, atomic replacement, and opt-in auto-sync.
